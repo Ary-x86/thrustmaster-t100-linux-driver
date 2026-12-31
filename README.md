@@ -76,7 +76,8 @@ the game runs.
 4. To drive off with an automatic: hold the brake, hold **Square** for two seconds until the engine runs, press
    the right paddle until the display shows **D1**, release the parking brake with **Cross**.
 
-The game needs a lot of memory. With 16 GB, close other programs first.
+The game needs a lot of memory: about 8 GB with medium to high graphics settings, about 6.5 GB with the lowest. With 16 GB,
+close other programs first. If the game suddenly disappears while loading, the system probably ran out of memory.
 
 Do not use the bridge for City Car Driving 1, it does not have this problem.
 
