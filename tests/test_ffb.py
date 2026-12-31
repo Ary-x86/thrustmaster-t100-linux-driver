@@ -1,5 +1,6 @@
 """Force feedback tests. They use a fake device and never open a real one."""
 import io
+import json
 import os
 import subprocess
 import sys
@@ -45,8 +46,11 @@ int main(void)
 
 
 class FakeDevice:
-    def __init__(self, supported, moves=(0,)):
-        self.supported, self.moves, self.fd = supported, list(moves), -1
+    """A wheel in memory. push and spring are the steps it moves each time its position is read."""
+
+    def __init__(self, supported, push=0, spring=0, own_spring=0, position=0):
+        self.supported, self.push, self.spring, self.own_spring = supported, push, spring, own_spring
+        self.position, self.playing, self.fd = position, None, -1
 
     def __enter__(self):
         return self
@@ -58,7 +62,14 @@ class FakeDevice:
         return self.supported
 
     def absinfo(self, _):
-        return {"value": self.moves.pop(0) if len(self.moves) > 1 else self.moves[0]}
+        kind = self.playing and self.playing["type"]
+        center = self.own_spring + (self.spring if kind == "spring" else 0)
+        if kind == "constant":
+            self.position -= self.push if self.playing["level"] > 0 else -self.push
+        elif self.position:
+            step = center if abs(self.position) > center else abs(self.position)
+            self.position -= step if self.position > 0 else -step
+        return {"value": self.position}
 
 
 class FakePlayer(ff.Player):
@@ -70,11 +81,13 @@ class FakePlayer(ff.Player):
 
     def play(self, effect):
         self.ids.append(len(self.log))
-        self.log.append(ff.decode(bytes(effect)))
+        self.dev.playing = ff.decode(bytes(effect))
+        self.log.append(self.dev.playing)
         return self.ids[-1]
 
     def stop(self, effect_id):
         self.ids.remove(effect_id)
+        self.dev.playing = None
         self.log.append("stop")
 
 
@@ -96,25 +109,40 @@ class EffectLayout(unittest.TestCase):
 
 
 class GuidedTest(unittest.TestCase):
-    def run_test(self, answers, moves=(0,), supported=(ff.FF_CONSTANT,), strength=20, sleep=None, limits=(0, 100)):
+    ALL = (ff.FF_CONSTANT, ff.FF_PERIODIC, ff.FF_SPRING)
+
+    def run_test(self, supported=(ff.FF_CONSTANT,), strength=20, sleep=None, limits=(0, 100), start="ready",
+                 turned=-300, output=None, **wheel):
+        """Answers the questions the way a person would."""
         FakePlayer.log = []
-        device = FakeDevice(set(supported), moves)
+        self.asked = []
+        self.device = device = FakeDevice(set(supported), **wheel)
+
+        def answer(question):
+            self.asked.append(question)
+            self.assertIsNone(device.playing, "a question while the motor runs")
+            if "to the middle" in question:
+                device.position = 0
+            elif "quarter turn" in question:
+                device.position = turned
+            return start if "ready" in question else "no"
+
         with mock.patch.object(evdev, "Device", lambda *a, **k: device), \
                 mock.patch.object(ff, "Player", FakePlayer), \
                 mock.patch.object(ffbtest, "driver_range", lambda: limits), \
                 mock.patch("time.sleep", sleep or (lambda _: None)), \
-                mock.patch("builtins.input", mock.Mock(side_effect=answers)), \
+                mock.patch("builtins.input", answer), \
                 redirect_stdout(io.StringIO()) as out:
-            code = ffbtest.run("fake", strength)
+            code = ffbtest.run("fake", strength, output)
         return code, out.getvalue(), FakePlayer.log
 
     def test_nothing_is_sent_without_confirmation(self):
-        code, _, log = self.run_test(["no"])
+        code, _, log = self.run_test(start="no")
         self.assertEqual((code, log), (1, []))
 
     def test_strength_is_limited(self):
-        self.assertEqual(self.run_test([], strength=61)[2], [])
-        self.assertEqual(self.run_test([], strength=0)[2], [])
+        self.assertEqual(self.run_test(strength=61)[2], [])
+        self.assertEqual(self.run_test(strength=0)[2], [])
 
     @staticmethod
     def motor(level, floor, limit):
@@ -126,19 +154,41 @@ class GuidedTest(unittest.TestCase):
     def test_motor_gets_the_requested_strength(self):
         for limits in ((0, 100), (0, 60), (15, 80), (15, 40), (30, 30)):
             for strength in (5, 14, 16, 20, 40, 60):
-                log = self.run_test(["ready"], strength=strength, limits=limits)[2]
+                log = self.run_test(strength=strength, limits=limits)[2]
                 first = next(entry for entry in log if isinstance(entry, dict))
                 self.assertAlmostEqual(self.motor(first["level"] / 0x7FFF, *limits),
                                        min(strength, limits[1]), delta=0.2, msg=f"{limits} {strength}")
 
     def test_directions(self):
-        self.assertIn("direction is right", self.run_test(["ready"], (0, -40, -40, 0))[1])
-        self.assertIn("swapped", self.run_test(["ready"], (0, 40, 40, 0))[1])
-        self.assertIn("did not move", self.run_test(["ready"])[1])
+        self.assertIn("direction is right", self.run_test(push=2, own_spring=3)[1])
+        self.assertIn("swapped", self.run_test(push=-2, own_spring=3)[1])
+        self.assertIn("did not move", self.run_test()[1])
+
+    def test_pushes_start_in_the_middle(self):
+        out = self.run_test(push=2, position=-500)[1]
+        self.assertIn("500 steps left of the middle", self.asked[1])
+        self.assertIn("direction is right", out)
+
+    def test_spring(self):
+        for wheel, expected in (({"spring": 5}, "The spring works"),
+                                ({}, "does not bring the wheel back"),
+                                ({"spring": -5}, "AWAY from the middle"),
+                                ({"spring": 5, "own_spring": 5}, "also returns by itself"),
+                                ({"spring": 5, "turned": -20}, "was not tested")):
+            self.assertIn(expected, self.run_test(self.ALL, **wheel)[1], wheel)
+
+    def test_measurements_are_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "new", "test.json")
+            self.run_test(self.ALL, push=2, own_spring=3, output=path)
+            with open(path) as f:
+                saved = json.load(f)
+        self.assertEqual(saved["light"], "no")
+        self.assertLess(saved["push 1"][-1], 0)
+        self.assertEqual(saved["spring"][0], -294)
 
     def test_every_effect_is_stopped_and_within_strength(self):
-        log = self.run_test(["ready", "", ""], (0, -40, -40, 0),
-                            (ff.FF_CONSTANT, ff.FF_PERIODIC, ff.FF_SPRING))[2]
+        log = self.run_test(self.ALL, push=2, own_spring=3)[2]
         effects = [entry for entry in log if isinstance(entry, dict)]
         self.assertEqual([e["type"] for e in effects], ["constant", "constant", "periodic", "spring"])
         self.assertEqual(log.count("stop"), 4)
@@ -147,8 +197,11 @@ class GuidedTest(unittest.TestCase):
             self.assertLessEqual(force, 0.2 * 0x7FFF + 1)
 
     def test_interrupt_stops_the_motor(self):
+        def sleep(_):
+            if self.device.playing:
+                raise KeyboardInterrupt
         with self.assertRaises(KeyboardInterrupt):
-            self.run_test(["ready"], sleep=mock.Mock(side_effect=KeyboardInterrupt))
+            self.run_test(sleep=sleep)
         self.assertEqual(FakePlayer.log[-1], "stop")
 
 

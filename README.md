@@ -107,6 +107,9 @@ If your wheel sends other button numbers, run `./bin/t100 capture` and then `./b
 ./bin/t100 ffb-test --strength 40   # guided test, the wheel moves
 ```
 
+The test pushes the wheel both ways, then checks vibration and the spring. After you plug in USB the wheel turns by
+itself for a moment: wait until it stands still. The measurements are saved in `captures/ffb-test.json`.
+
 Settings of the experimental module:
 
 | Option | Default | Meaning |

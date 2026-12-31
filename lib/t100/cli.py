@@ -101,7 +101,7 @@ def main(argv=None):
         if args.command == "launch":
             return launch(args, settings)
         if args.command == "ffb-test":
-            return ffbtest.run(wheel_path(args), args.strength)
+            return ffbtest.run(wheel_path(args), args.strength, os.path.join(config.REPO, "captures", "ffb-test.json"))
         if args.command == "ffb-probe":
             return probe.run(wheel_path(args), os.path.join(config.REPO, "captures", "ffb-probe.json"))
         if args.command == "bridge":
