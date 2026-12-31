@@ -23,6 +23,8 @@ CCD1_BINDINGS = {
     "PlayerCarBrake": "Brake: *",
     "PlayerCarSteeringLeft": "Steering: -",
     "PlayerCarSteeringRight": "Steering: +",
+    # There is no clutch pedal. Without a binding the game sees it as always pressed.
+    "PlayerCarClutch": "L3",
     "PlayerCarSetNextShift": "RightPaddle",
     "PlayerCarSetPrevShift": "LeftPaddle",
     "PlayerCarToggleHandBrake": "Cross",
@@ -156,14 +158,18 @@ def ccd2_bindings(base, alias):
              if p.get("Name") == "AliasName"}
     root = ET.fromstring(base)
     for bind in root.iter("StructProperty"):
-        fields = {p.get("Name"): p for p in bind if p.get("Name") in ("Device", "Key")}
-        if len(fields) != 2 or fields["Device"].get("Value") != "THRUSTMASTER_T150":
+        fields = {p.get("Name"): p for p in bind if p.get("Name") in ("Device", "Key", "Invert")}
+        if "Key" not in fields or "Device" not in fields or fields["Device"].get("Value") != "THRUSTMASTER_T150":
             continue
-        if fields["Key"].get("Value") in known:
-            fields["Device"].set("Value", "THRUSTMASTER_T100")
-        else:
-            fields["Device"].set("Value", "Keyboard")
-            fields["Key"].set("Value", "None")
+        key = fields["Key"].get("Value")
+        if key not in known:
+            # The T150 has pedals or buttons the T100 lacks. An inverted input that
+            # is not bound would count as fully pressed.
+            key = "L3" if key == "Clutch" and "L3" in known else None
+            if "Invert" in fields:
+                fields["Invert"].set("Value", "False")
+        fields["Device"].set("Value", "THRUSTMASTER_T100" if key else "Keyboard")
+        fields["Key"].set("Value", key or "None")
     return _to_bytes(root)
 
 

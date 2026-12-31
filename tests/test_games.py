@@ -24,11 +24,13 @@ CCD1_PRESET = """<?xml version="1.0"?>
 
 def _bind(device, key):
     return (f'<StructProperty><StrProperty Name="Device" Value="{device}" />'
-            f'<StrProperty Name="Key" Value="{key}" /></StructProperty>')
+            f'<StrProperty Name="Key" Value="{key}" />'
+            f'<BoolProperty Name="Invert" Value="{key in ("Accelerator", "Clutch", "Paddle9")}" /></StructProperty>')
 
 
 CCD2_BINDINGS = ('<?xml version="1.0" encoding="UTF-8"?>\n<BindingDeviceData>' +
                  _bind("THRUSTMASTER_T150", "Accelerator") + _bind("THRUSTMASTER_T150", "Clutch") +
+                 _bind("THRUSTMASTER_T150", "Paddle9") +
                  _bind("THRUSTMASTER_T150", "Cross") + _bind("Keyboard", "87") + "</BindingDeviceData>")
 
 
@@ -133,7 +135,7 @@ class Games(unittest.TestCase):
         self.assertEqual(info["PlayerCarGas"]["inputName"], "Gas: *")
         self.assertNotIn("port", info["PlayerCarGas"])
         self.assertEqual(info["PlayerCarToggleHandBrake"]["inputName"], "Cross")
-        self.assertEqual(info["PlayerCarClutch"]["deviceInputType"], "None")
+        self.assertEqual(info["PlayerCarClutch"]["inputName"], "L3")
         self.assertEqual(info["PlayerCarPlayHorn"]["inputName"], "H")
         self.assertEqual(preset.find(".//Parameter").get("value"), "0.00")
         names = {e.get("name") for e in alias} | set(alias.find("Pov").attrib.values())
@@ -154,8 +156,15 @@ class Games(unittest.TestCase):
         self.assertEqual(groups["0"], {0: "Steering", 1: "Brake", 2: "Accelerator"})
         self.assertEqual((groups["1"][0], groups["1"][5], groups["1"][17]), ("LeftPaddle", "Cross", "D-Pad Up"))
         binds = [tuple(p.get("Value") for p in s) for s in ET.fromstring(bindings)]
-        self.assertEqual(binds, [("THRUSTMASTER_T100", "Accelerator"), ("Keyboard", "None"),
-                                 ("THRUSTMASTER_T100", "Cross"), ("Keyboard", "87")])
+        self.assertEqual(binds, [("THRUSTMASTER_T100", "Accelerator", "True"), ("THRUSTMASTER_T100", "L3", "False"),
+                                 ("Keyboard", "None", "False"), ("THRUSTMASTER_T100", "Cross", "False"),
+                                 ("Keyboard", "87", "False")])
+
+    def test_clutch_without_l3_is_released(self):
+        del self.mapping["buttons"]["L3"]
+        _, bindings = ccd.build(2, self.two, self.mapping).values()
+        clutch = [p.get("Value") for p in ET.fromstring(bindings)[1]]
+        self.assertEqual(clutch, ["Keyboard", "None", "False"])
 
     def test_capture_with_combined_pedals_is_refused(self):
         path = os.path.join(self.base, "wheel.json")
