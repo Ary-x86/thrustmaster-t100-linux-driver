@@ -39,9 +39,13 @@ static bool t100_hw_spring = true;
 module_param(t100_hw_spring, bool, 0444);
 MODULE_PARM_DESC(t100_hw_spring, "Offer the T100's built-in spring effect (default: Y)");
 
-static unsigned int t100_max_force = 60;
+static unsigned int t100_max_force = 80;
 module_param(t100_max_force, uint, 0644);
-MODULE_PARM_DESC(t100_max_force, "Upper limit for all T100 forces in percent (default: 60)");
+MODULE_PARM_DESC(t100_max_force, "Force sent when a game asks for full force, in percent (default: 80)");
+
+static unsigned int t100_min_force = 15;
+module_param(t100_min_force, uint, 0644);
+MODULE_PARM_DESC(t100_min_force, "Force added to overcome the friction of the wheel, in percent (default: 15)");
 
 static unsigned int t100_update_ms = 8;
 module_param(t100_update_ms, uint, 0644);
@@ -144,6 +148,7 @@ static int tmff_play(struct input_dev *dev, void *data,
  * context and requests cannot pile up when the wheel answers slowly.
  */
 
+#define T100_FADE_IN		(0x7fff / 50)	/* 2 percent */
 #define T100_MAX_EFFECTS	16
 #define T100_REPORT_MAX		8
 #define T100_SPRING_REFRESH	msecs_to_jiffies(4000)
@@ -366,16 +371,17 @@ static int t100_effect_level(const struct ff_effect *effect,
 	int t = jiffies_to_msecs(now - state->play_at);
 	int length = effect->replay.length;
 	int level;
-	u32 phase;
+	u32 period, phase;
 
 	if (effect->type == FF_CONSTANT) {
 		level = t100_envelope(&effect->u.constant.envelope,
 				      effect->u.constant.level, t, length);
 	} else {
-		phase = jiffies_to_msecs(now - state->started_at) %
-			max_t(u32, periodic->period, 1);
-		phase = phase * 0x10000 / max_t(u32, periodic->period, 1) +
-			periodic->phase;
+		/* Games also ask for 0 or 10 ms, which is too fast to follow */
+		period = max_t(u32, periodic->period,
+			       4 * clamp(READ_ONCE(t100_update_ms), 2U, 100U));
+		phase = jiffies_to_msecs(now - state->started_at) % period;
+		phase = phase * 0x10000 / period + periodic->phase;
 		level = t100_envelope(&periodic->envelope, periodic->magnitude,
 				      t, length);
 		level = level * t100_wave(periodic->waveform, phase) / 0x7fff +
@@ -387,7 +393,28 @@ static int t100_effect_level(const struct ff_effect *effect,
 	return level * fixp_sin16(effect->direction * 360 >> 16) / 0x7fff;
 }
 
-/* Scale a level or strength by the game's gain and the user's limit */
+/*
+ * Translate the level a game asks for into the level to send. The gears need
+ * roughly 20 to 28 percent before the wheel starts to turn, so weak forces would
+ * be lost. Start at t100_min_force instead, faded in to stay quiet around zero.
+ */
+static int t100_shape(const struct t100_device *t100, int level)
+{
+	int max = min(READ_ONCE(t100_max_force), 100U) * 0x7fff / 100;
+	int floor = min(READ_ONCE(t100_min_force), 100U) * 0x7fff / 100;
+	int size;
+
+	floor = min(floor, max);
+	level = div_s64((s64)level * t100->gain, 0xffff);
+	size = abs(level);
+	if (size < T100_FADE_IN)
+		size = size * (floor + T100_FADE_IN * (max - floor) / 0x7fff) / T100_FADE_IN;
+	else
+		size = floor + size * (max - floor) / 0x7fff;
+	return level < 0 ? -size : size;
+}
+
+/* Scale a spring strength by the game's gain and the user's limit */
 static int t100_scale(const struct t100_device *t100, int value)
 {
 	unsigned int limit = min(READ_ONCE(t100_max_force), 100U);
@@ -449,7 +476,7 @@ static bool t100_mix(struct t100_device *t100, int *level,
 			sum += t100_effect_level(effect, state, now);
 	}
 
-	sum = t100_scale(t100, clamp(sum, -0x7fff, 0x7fff));
+	sum = t100_shape(t100, clamp(sum, -0x7fff, 0x7fff));
 	*level = clamp(sum / 256, -0x7f, 0x7f);
 	return busy;
 }

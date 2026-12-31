@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests the force feedback module in throwaway virtual machines.
 # Needs qemu, gcc, cpio, zstd and headers for the running kernel. No root.
-# Usage: run.sh [main|spring|stock]...
+# Usage: run.sh [main|friction|spring|stock]...
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -36,7 +36,11 @@ for wanted in usbhid evdev ff-memless dummy_hcd raw_gadget; do
 		names+=("$name")
 	done < <(/usr/bin/modprobe -S "$kver" --show-depends "$wanted")
 done
-unpack "$(/usr/bin/modinfo -k "$kver" -n hid-tmff)" "$work/root/modules/stock-hid-tmff.ko"
+# The kernel's own module. DKMS moves it to its archive when ours is installed.
+stock=$(find "/usr/lib/modules/$kver/kernel/drivers/hid" "/var/lib/dkms/thrustmaster-t100/original_module/$kver" \
+	-name 'hid-tmff.ko*' ! -name '*.origin' 2>/dev/null | head -n 1)
+[ -n "$stock" ] || { echo "The kernel's own hid-tmff module was not found." >&2; exit 1; }
+unpack "$stock" "$work/root/modules/stock-hid-tmff.ko"
 cp "$work/build/hid-tmff.ko" "$work/root/modules/"
 cp "$repo/tests/data/t100-report-descriptor.bin" "$work/root/rdesc.bin"
 
@@ -47,7 +51,7 @@ gcc -O1 -Wall -Wextra -static -pthread -DMODULES="$list" -o "$work/root/init" "$
 accel=()
 [ -w /dev/kvm ] && accel=(-enable-kvm -cpu host)
 scenarios=("$@")
-[ $# -gt 0 ] || scenarios=(main spring stock)
+[ $# -gt 0 ] || scenarios=(main friction spring stock)
 for scenario in "${scenarios[@]}"; do
 	timeout "${VM_TIMEOUT:-40}" qemu-system-x86_64 "${accel[@]}" -m 512 -smp 2 \
 		-kernel "$kernel" -initrd "$work/initrd" -nographic -no-reboot \

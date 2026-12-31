@@ -4,16 +4,31 @@ import time
 from . import evdev, ff
 
 MAX_STRENGTH = 60
-LIMIT_FILE = "/sys/module/hid_tmff/parameters/t100_max_force"
+PARAMETERS = "/sys/module/hid_tmff/parameters/"
+FADE_IN = 0.02  # the driver raises weaker levels gradually, see t100_shape()
 
 
-def driver_limit():
-    """The driver scales every force down to this percentage (100 for the stock driver)."""
+def _parameter(name, default):
     try:
-        with open(LIMIT_FILE) as f:
-            return max(1, min(int(f.read()), 100))
+        with open(PARAMETERS + name) as f:
+            return max(0, min(int(f.read()), 100))
     except (OSError, ValueError):
-        return 100
+        return default
+
+
+def driver_range():
+    """(added force, highest force) of the driver in percent, (0, 100) for the stock driver."""
+    limit = _parameter("t100_max_force", 100) or 1
+    return min(_parameter("t100_min_force", 0), limit), limit
+
+
+def level_for(strength, floor, limit):
+    """The level to request so that the motor really gets `strength` percent."""
+    if strength >= limit:
+        return 1.0
+    if strength > floor + FADE_IN * (limit - floor):
+        return (strength - floor) / (limit - floor)
+    return FADE_IN * strength / (floor + FADE_IN * (limit - floor))
 
 
 def _position(dev):
@@ -41,9 +56,9 @@ def run(path, strength):
     if not 1 <= strength <= MAX_STRENGTH:
         print(f"Choose a strength from 1 to {MAX_STRENGTH} percent.")
         return 2
-    limit = driver_limit()
+    floor, limit = driver_range()
     strength = min(strength, limit)
-    level = strength / limit  # the driver multiplies by its limit again
+    level = level_for(strength, floor, limit)
     print(f"""This test makes the motor turn the wheel at {strength}% of its full strength.
 
   - The wheel must be fastened to a desk.
@@ -75,7 +90,7 @@ def run(path, strength):
         if ff.FF_SPRING in supported:
             input("4. Spring for 10 seconds: turn the wheel gently, it should pull back to the middle.\n"
                   "   If it pushes AWAY from the middle, press Ctrl+C. Press Enter to start... ")
-            effect = player.play(ff.spring(level))
+            effect = player.play(ff.spring(strength / limit))
             time.sleep(10)
             player.stop(effect)
 

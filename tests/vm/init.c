@@ -408,7 +408,7 @@ static void test_main(void)
 	long start, stopped;
 	unsigned char keys[KEY_MAX / 8 + 1] = { 0 };
 
-	check(!load_module("hid-tmff", ""), "load module");
+	check(!load_module("hid-tmff", "t100_max_force=60 t100_min_force=0"), "load module");
 	plug();
 	fd = open_wheel();
 	check(fd >= 0, "wheel appears as input device");
@@ -494,6 +494,28 @@ static void test_main(void)
 	check(low >= 0x40 && low <= 0x44 && high >= 0xbc && high <= 0xc0, "sine swings %#x to %#x", low, high);
 	check(crossings >= 4 && crossings <= 5, "sine has the right period (%d waves in 1 s)", crossings);
 
+	/* City Car Driving asks for vibrations of 0 and 10 ms */
+	for (i = 0; i <= 10; i += 10) {
+		int j;
+
+		e.u.periodic.period = i;
+		e.id = sine;
+		upload(fd, &e);
+		msleep(60);
+		from = mark();
+		msleep(1000);
+		crossings = 0;
+		previous = 0x80;
+		for (j = from; j < mark(); j++) {
+			value = sent[j].data[1];
+			if (previous < 0x80 && value >= 0x80)
+				crossings++;
+			previous = value;
+		}
+		check(crossings >= 20 && crossings <= 33, "%d ms vibration is slowed down (%d waves in 1 s)", i, crossings);
+	}
+	e.u.periodic.period = 200;
+
 	for (i = 0; i < 3; i++) {
 		struct ff_effect many = constant(0x7fff, 0);
 
@@ -546,6 +568,45 @@ static void test_main(void)
 	close(fd);
 }
 
+/* The default settings: weak forces are raised above the friction of the wheel */
+static void test_friction(void)
+{
+	static const struct { int level, sent; } cases[] = {
+		{ 64, 0x82 }, { -64, 0x7e }, { 0x4000, 0xbc }, { -0x4000, 0x44 },
+		{ 0x7fff, 0xe6 }, { -0x7fff, 0x1a }, { 0, 0x80 },
+	};
+	struct ff_effect e = constant(0, 0);
+	int fd, i, last = 0, steps = 0;
+
+	check(!load_module("hid-tmff", ""), "load module with default settings");
+	plug();
+	fd = open_wheel();
+	e.id = upload(fd, &e);
+	ff_write(fd, e.id, 1);
+	for (i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++) {
+		e.u.constant.level = cases[i].level;
+		upload(fd, &e);
+		msleep(60);
+		check(abs(last_force() - cases[i].sent) <= 1, "level %d sends %#x (expected %#x)",
+		      cases[i].level, last_force(), cases[i].sent);
+	}
+	for (i = 0; i <= 0x7fff; i += 200) {
+		e.u.constant.level = i;
+		upload(fd, &e);
+		msleep(20);
+		steps += last_force() < last;
+		last = last_force();
+	}
+	check(!steps, "a rising level never lowers the force");
+
+	write_file("/sys/module/hid_tmff/parameters/t100_max_force", "10");
+	msleep(60);
+	check(last_force() == 0x8c, "the limit also holds for the added force (%#x)", last_force());
+	close(fd);
+	msleep(60);
+	check(last_force() == 0x80, "closing the game releases the wheel (%#x)", last_force());
+}
+
 static struct ff_effect spring(int coeff, int saturation)
 {
 	struct ff_effect e = { .type = FF_SPRING, .id = -1 };
@@ -560,7 +621,7 @@ static void test_spring(void)
 	struct ff_effect e = spring(0x7fff, 0xffff), force = constant(0x4000, 0);
 	int fd, id, from, reads;
 
-	check(!load_module("hid-tmff", "t100_max_force=100"), "load module");
+	check(!load_module("hid-tmff", "t100_max_force=100 t100_min_force=0"), "load module");
 	plug();
 	fd = open_wheel();
 	id = upload(fd, &e);
@@ -652,7 +713,7 @@ static void test_stock(void)
 	syscall(SYS_delete_module, "hid_tmff", O_NONBLOCK);
 	msleep(300);
 
-	check(!load_module("hid-tmff", "t100_max_force=100"), "load our module with extended force feedback");
+	check(!load_module("hid-tmff", "t100_max_force=100 t100_min_force=0"), "load our module with extended force feedback");
 	plug();
 	first = mark();
 	play_levels(extended, n, levels);
@@ -698,7 +759,9 @@ int main(void)
 	fd = open("/proc/cmdline", O_RDONLY);
 	if (read(fd, cmdline, sizeof(cmdline) - 1) < 0)
 		cmdline[0] = 0;
-	if (strstr(cmdline, "t100test=spring"))
+	if (strstr(cmdline, "t100test=friction"))
+		test_friction();
+	else if (strstr(cmdline, "t100test=spring"))
 		test_spring();
 	else if (strstr(cmdline, "t100test=stock"))
 		test_stock();

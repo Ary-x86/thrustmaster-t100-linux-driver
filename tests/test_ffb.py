@@ -96,12 +96,12 @@ class EffectLayout(unittest.TestCase):
 
 
 class GuidedTest(unittest.TestCase):
-    def run_test(self, answers, moves=(0,), supported=(ff.FF_CONSTANT,), strength=20, sleep=None, limit=100):
+    def run_test(self, answers, moves=(0,), supported=(ff.FF_CONSTANT,), strength=20, sleep=None, limits=(0, 100)):
         FakePlayer.log = []
         device = FakeDevice(set(supported), moves)
         with mock.patch.object(evdev, "Device", lambda *a, **k: device), \
                 mock.patch.object(ff, "Player", FakePlayer), \
-                mock.patch.object(ffbtest, "driver_limit", lambda: limit), \
+                mock.patch.object(ffbtest, "driver_range", lambda: limits), \
                 mock.patch("time.sleep", sleep or (lambda _: None)), \
                 mock.patch("builtins.input", mock.Mock(side_effect=answers)), \
                 redirect_stdout(io.StringIO()) as out:
@@ -116,11 +116,20 @@ class GuidedTest(unittest.TestCase):
         self.assertEqual(self.run_test([], strength=61)[2], [])
         self.assertEqual(self.run_test([], strength=0)[2], [])
 
-    def test_driver_limit_is_not_applied_twice(self):
-        for strength, limit, share in ((30, 60, 0.5), (60, 60, 1), (60, 40, 1)):
-            log = self.run_test(["ready"], strength=strength, limit=limit)[2]
-            first = next(entry for entry in log if isinstance(entry, dict))
-            self.assertAlmostEqual(first["level"] / 0x7FFF, share, places=3)
+    @staticmethod
+    def motor(level, floor, limit):
+        """What the driver sends for a level, see t100_shape() in kernel/hid-tmff.c."""
+        if level < 0.02:
+            return level * (floor + 0.02 * (limit - floor)) / 0.02
+        return floor + level * (limit - floor)
+
+    def test_motor_gets_the_requested_strength(self):
+        for limits in ((0, 100), (0, 60), (15, 80), (15, 40), (30, 30)):
+            for strength in (5, 14, 16, 20, 40, 60):
+                log = self.run_test(["ready"], strength=strength, limits=limits)[2]
+                first = next(entry for entry in log if isinstance(entry, dict))
+                self.assertAlmostEqual(self.motor(first["level"] / 0x7FFF, *limits),
+                                       min(strength, limits[1]), delta=0.2, msg=f"{limits} {strength}")
 
     def test_directions(self):
         self.assertIn("direction is right", self.run_test(["ready"], (0, -40, -40, 0))[1])

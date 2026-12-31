@@ -23,7 +23,7 @@ CCD1_BINDINGS = {
     "PlayerCarBrake": "Brake: *",
     "PlayerCarSteeringLeft": "Steering: -",
     "PlayerCarSteeringRight": "Steering: +",
-    # There is no clutch pedal. Without a binding the game sees it as always pressed.
+    # There is no clutch pedal, and without a clutch a manual car stays in neutral.
     "PlayerCarClutch": "L3",
     "PlayerCarSetNextShift": "RightPaddle",
     "PlayerCarSetPrevShift": "LeftPaddle",
@@ -163,8 +163,8 @@ def ccd2_bindings(base, alias):
             continue
         key = fields["Key"].get("Value")
         if key not in known:
-            # The T150 has pedals or buttons the T100 lacks. An inverted input that
-            # is not bound would count as fully pressed.
+            # The T150 has pedals or buttons the T100 lacks. The game's own files
+            # never invert an input that is not bound.
             key = "L3" if key == "Clutch" and "L3" in known else None
             if "Invert" in fields:
                 fields["Invert"].set("Value", "False")
