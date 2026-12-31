@@ -67,6 +67,15 @@ class ProbeTest(unittest.TestCase):
         self.assertIn("+", results["on, direct byte 1"])
         self.assertIn("+", results["on, stored effect"])
 
+    def test_automatic_centering_does_not_count_as_movement(self):
+        positions = [300, 200, 100, 50, 20, 18, 18, 18, 18, 18]
+        wheel = FakeWheel()
+        fake = probe.Probe(wheel, lambda: positions.pop(0) if len(positions) > 1 else positions[0],
+                           say=lambda *_: None)
+        with mock.patch("time.sleep"):
+            fake.attempt("drift", fake.direct)
+        self.assertEqual(fake.results["drift"], "no movement")
+
     def test_limit_and_final_release(self):
         wheel = FakeWheel(threshold=999)
         self.run_probe(wheel)

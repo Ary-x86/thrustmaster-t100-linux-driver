@@ -90,16 +90,28 @@ class Probe:
             self.results[name] = f"error: {error}"
         self.say(f"   {name}: {self.results[name]}")
 
+    def settle(self):
+        """Wait until the wheel stands still (at most 3 seconds) and return its position."""
+        last, still = self.position(), 0
+        for _ in range(30):
+            time.sleep(0.1)
+            now = self.position()
+            still = still + 1 if abs(now - last) < 3 else 0
+            last = now
+            if still == 3:
+                break
+        return last
+
     def attempt(self, name, push, release=None):
         """Call push(strength) with rising strength both ways until the wheel moves."""
         moved = {}
         try:
             for sign in (1, -1):
+                origin = self.settle()
                 for strength in range(STEP, LIMIT + 1, STEP):
-                    before = self.position()
                     push(sign * strength)
                     time.sleep(PULSE)
-                    distance = self.position() - before
+                    distance = self.position() - origin
                     if abs(distance) >= MOVED:
                         moved["+" if sign > 0 else "-"] = {"strength": strength, "steps": distance}
                         break
@@ -184,10 +196,10 @@ def run(event_path, output):
     if not path:
         print("No T100 found.")
         return 1
-    print("""This searches for the messages that make the motor move. Takes about 30 seconds.
+    print("""This searches for the messages that make the motor move. Takes up to a minute.
 
   - The wheel must be fastened, centered, and connected to mains power.
-  - The light on the wheel must not blink. If it does, press F once.
+  - If the light on the wheel blinks, press F once. If it keeps blinking, continue anyway.
   - Hands off: the wheel may suddenly turn, at up to 60% strength.
   - Ctrl+C releases the motor at any moment.
 """)
