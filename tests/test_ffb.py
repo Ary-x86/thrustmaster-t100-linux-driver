@@ -119,7 +119,8 @@ class GuidedTest(unittest.TestCase):
     def test_driver_limit_is_not_applied_twice(self):
         for strength, limit, share in ((30, 60, 0.5), (60, 60, 1), (60, 40, 1)):
             log = self.run_test(["ready"], strength=strength, limit=limit)[2]
-            self.assertAlmostEqual(log[0]["level"] / 0x7FFF, share, places=3)
+            first = next(entry for entry in log if isinstance(entry, dict))
+            self.assertAlmostEqual(first["level"] / 0x7FFF, share, places=3)
 
     def test_directions(self):
         self.assertIn("direction is right", self.run_test(["ready"], (0, -40, -40, 0))[1])
