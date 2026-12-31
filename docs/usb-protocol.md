@@ -59,3 +59,6 @@ A spring that has to stay on must be started again before its 8 seconds are over
 |---|---|
 | City Car Driving 1 | constant, periodic |
 | City Car Driving 2.0 | constant, periodic, spring |
+
+In normal corners both ask for a constant force of about a third of the maximum, positive when steering right.
+Crashes reach the maximum for a moment.

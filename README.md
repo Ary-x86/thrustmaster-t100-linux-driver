@@ -15,6 +15,10 @@ for projects that cover the T150, TMX and T300.
 | City Car Driving 2.0 | no T100 profile, cannot steer left, only half gas and brake | profile and bridge included |
 | Force feedback | constant force only, weak forces get lost | constant, vibration, spring, friction compensated |
 
+**Status:** tested on Arch Linux (kernel 7.3) with Proton 11. Both games were driven with a simulated wheel:
+steering, pedals, buttons and the direction of the forces are correct. On a real T100, inputs, motor direction
+and vibration were tested with an earlier version of the force feedback module. Reports from real driving are welcome.
+
 ## Quick start
 
 You need Python 3.8 or newer. No Python packages are required.
