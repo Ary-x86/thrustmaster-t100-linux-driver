@@ -2,5 +2,18 @@
   "axis_order": ["X", "Y", "RZ"],
   "axes": {"Steering": "X", "Brake": "Y", "Gas": "RZ"},
   "button_count": 17,
-  "buttons": {}
+  "buttons": {
+    "LeftPaddle": 1,
+    "RightPaddle": 2,
+    "Triangle": 3,
+    "Square": 4,
+    "Circle": 5,
+    "Cross": 6,
+    "Select": 7,
+    "Start": 8,
+    "R2": 9,
+    "L2": 10,
+    "L3": 11,
+    "R3": 12
+  }
 }
