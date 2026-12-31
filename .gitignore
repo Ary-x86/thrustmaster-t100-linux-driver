@@ -1,0 +1,19 @@
+# Local settings and private notes
+.env
+initial_prompt.txt
+captures/
+
+# Build output
+__pycache__/
+*.pyc
+kernel/*.ko
+kernel/*.mod
+kernel/*.mod.c
+kernel/*.o
+kernel/.*.cmd
+kernel/.*.d
+kernel/Module.symvers
+kernel/modules.order
+kernel/.tmp_versions/
+kernel/.module-common.o
+build/
