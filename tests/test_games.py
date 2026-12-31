@@ -77,6 +77,21 @@ class Games(unittest.TestCase):
         with open(path, "w") as f:
             f.write(text)
 
+    def test_launch_options(self):
+        self.assertEqual(steam.launch_options(2327720, self.settings), [])
+        self.write(self.root, "userdata/1/config/localconfig.vdf",
+                   '"apps" { "493490" { "LaunchOptions" "other" } "2327720" { "x{" { "a" "}" } '
+                   '"LaunchOptions" "\\"/a b/t100\\" bridge -- %command%" } "5" { "LaunchOptions" "no" } }')
+        self.write(self.root, "userdata/2/config/localconfig.vdf", '"2327720" { "LastPlayed" "1" }')
+        self.assertEqual(steam.launch_options(2327720, self.settings), ['"/a b/t100" bridge -- %command%'])
+
+    def test_wine_uses_the_bridge_only_for_the_second_game(self):
+        one, _ = steam.launch_command(1, self.settings, wine=True)
+        two, extra = steam.launch_command(2, dict(self.settings, WINEPREFIX="/p"), wine=True)
+        self.assertEqual(one[0], "wine")
+        self.assertEqual(two[1:4], ["bridge", "--", "wine"])
+        self.assertEqual(extra, {"WINEPREFIX": "/p"})
+
     def snapshot(self):
         result = {}
         for folder in (self.one, self.two):

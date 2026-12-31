@@ -3,7 +3,7 @@ import glob
 import os
 import shutil
 
-from . import ccd, evdev, ff
+from . import ccd, evdev, ff, steam
 
 GOOD, NOTE, BAD = "ok", "note", "PROBLEM"
 
@@ -25,8 +25,9 @@ def usb_present():
 def other_joysticks():
     names = []
     for path in glob.glob("/sys/class/input/js*/device"):
-        if _read(os.path.join(path, "id/vendor")) != f"{evdev.VENDOR:04x}":
-            names.append(_read(os.path.join(path, "name")))
+        name = _read(os.path.join(path, "name"))
+        if _read(os.path.join(path, "id/vendor")) != f"{evdev.VENDOR:04x}" and "mouse" not in name.lower():
+            names.append(name)
     return names
 
 
@@ -80,6 +81,19 @@ def check_wheel():
     yield (GOOD if names else BAD), "force feedback", ", ".join(names) or "not offered by the driver"
 
 
+def check_bridge(name, settings):
+    if not os.access("/dev/uinput", os.W_OK):
+        yield BAD, name, ("no permission for /dev/uinput, which the bridge needs. Install Steam's udev "
+                          "rules (package steam-devices or game-devices-udev) and log in again")
+    if any("t100" in option and "bridge" in option
+           for option in steam.launch_options(steam.GAMES[2]["appid"], settings)):
+        yield GOOD, name, "launch option for the bridge is set"
+    else:
+        yield NOTE, name, (f"launch option not found. In Steam open Properties > Launch options and enter:\n"
+                           f"{'':11}{steam.bridge_option()}\n"
+                           f"{'':10}Steam can take a while to save it. Not needed with plain Wine")
+
+
 def check_games(settings, mapping):
     if not shutil.which(settings["STEAM_BIN"]):
         yield NOTE, "steam", f"'{settings['STEAM_BIN']}' not found, set STEAM_BIN in .env for 't100 launch'"
@@ -94,6 +108,8 @@ def check_games(settings, mapping):
             continue
         if state == "installed":
             yield GOOD, name, "T100 profile installed"
+            if number == 2:
+                yield from check_bridge(name, settings)
         else:
             yield NOTE, name, f"T100 profile {state}. Run: ./bin/t100 ccd install"
 

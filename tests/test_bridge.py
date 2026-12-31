@@ -3,6 +3,7 @@
 The simulated wheel has its own product ID, so a connected T100 is never used.
 """
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -10,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib"))
 
-from t100 import bridge, evdev, ff, virtual  # noqa: E402
+from t100 import bridge, config, evdev, ff, virtual  # noqa: E402
 
 TEST_PRODUCT = 0x0101
 
@@ -35,6 +36,15 @@ class Environment(unittest.TestCase):
     def test_real_wheel_is_hidden_and_other_entries_stay(self):
         self.assertEqual(bridge.environment({})[bridge.IGNORE], "0x044f/0xb65a")
         self.assertEqual(bridge.environment({bridge.IGNORE: "0x1/0x2"})[bridge.IGNORE], "0x1/0x2,0x044f/0xb65a")
+
+    def test_command_runs_without_a_wheel_and_keeps_its_exit_code(self):
+        tool = os.path.join(config.REPO, "bin", "t100")
+        script = f"echo $1 ${bridge.IGNORE}; exit 7"
+        result = subprocess.run([tool, "--device", "/dev/input/missing", "bridge", "--", "sh", "-c", script, "x", "--a b"],
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 7)
+        self.assertIn("--a b", result.stdout)
+        self.assertIn("0x044f/0xb65a", result.stdout)
 
     def test_upper_half(self):
         self.assertEqual(bridge.upper_half({"min": -512, "max": 511, "value": 0}), (-1023, 1023, 512))

@@ -38,6 +38,9 @@ def install_profiles(args, settings):
             print(f"{name}: wrote {path}")
     if not found:
         raise ccd.ProfileError("No game found. Set CCD1_DIR or CCD2_DIR in .env")
+        if number == 2:
+            print(f"{name}: needs this in Steam > Properties > Launch options, on one line:\n"
+                  f"    {steam.bridge_option()}")
     print("\nNow select the 'Thrustmaster T100' profile in the game's control settings.")
     return 0
 

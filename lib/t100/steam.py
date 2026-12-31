@@ -1,6 +1,9 @@
 """Find the City Car Driving games."""
+import glob
 import os
 import re
+
+from . import config
 
 GAMES = {
     1: {"name": "City Car Driving", "appid": 493490, "setting": "CCD1_DIR"},
@@ -15,11 +18,15 @@ def _value(text, key):
     return match.group(1).replace("\\\\", "\\") if match else None
 
 
+def steam_roots(settings):
+    roots = [settings["STEAM_ROOT"]] if settings["STEAM_ROOT"] else ROOTS
+    return list(dict.fromkeys(os.path.realpath(os.path.expanduser(root)) for root in roots))
+
+
 def libraries(settings):
     """Return every Steam library folder that is currently mounted."""
-    roots = [settings["STEAM_ROOT"]] if settings["STEAM_ROOT"] else ROOTS
     found = []
-    for root in map(os.path.expanduser, roots):
+    for root in steam_roots(settings):
         index = os.path.join(root, "steamapps", "libraryfolders.vdf")
         if not os.path.isfile(index):
             continue
@@ -61,4 +68,32 @@ def launch_command(number, settings, wine=False):
     exe = os.path.join(folder, "bin", "win32", "starter.exe") if number == 1 else \
         os.path.join(folder, "CityCarDriving2.exe")
     extra = {"WINEPREFIX": os.path.expanduser(settings["WINEPREFIX"])} if settings["WINEPREFIX"] else {}
-    return [settings["WINE_BIN"], exe], extra
+    command = [settings["WINE_BIN"], exe]
+    if number == 2:
+        command = [os.path.join(config.REPO, "bin", "t100"), "bridge", "--"] + command
+    return command, extra
+
+
+def bridge_option():
+    """The launch option City Car Driving 2.0 needs in Steam."""
+    return f'"{os.path.join(config.REPO, "bin", "t100")}" bridge -- %command%'
+
+
+def launch_options(appid, settings):
+    """Return the launch options set in Steam for a game, one per account that has any."""
+    found = []
+    for path in [path for root in steam_roots(settings) for path in
+                 glob.glob(os.path.join(glob.escape(root), "userdata", "*", "config", "localconfig.vdf"))]:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        for start in re.finditer(r'"%d"\s*\{' % appid, text):
+            depth, end = 1, start.end()
+            for token in re.finditer(r'"(?:[^"\\]|\\.)*"|[{}]', text[start.end():]):
+                depth += {"{": 1, "}": -1}.get(token.group(), 0)
+                end = start.end() + token.end()
+                if not depth:
+                    break
+            option = re.search(r'"LaunchOptions"\s+"((?:[^"\\]|\\.)*)"', text[start.end():end])
+            if option and option.group(1):
+                found.append(re.sub(r"\\(.)", r"\1", option.group(1)))
+    return found
