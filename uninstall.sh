@@ -8,7 +8,9 @@ if [ "$(id -u)" != 0 ]; then
 fi
 
 rm -fv /etc/udev/hwdb.d/61-thrustmaster-t100.hwdb
+rm -fv /etc/udev/rules.d/70-thrustmaster-t100.rules
 systemd-hwdb update
+udevadm control --reload
 
 had_module=0
 for dir in /usr/src/thrustmaster-t100-*; do

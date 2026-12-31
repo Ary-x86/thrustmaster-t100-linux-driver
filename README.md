@@ -12,7 +12,7 @@ for projects that cover the T150, TMX and T300.
 |---|---|---|
 | Steering, pedals, buttons | work, but 12% of the steering is a dead zone | work, no dead zone |
 | City Car Driving 1 | no T100 profile | profile included |
-| City Car Driving 2.0 | no T100 profile, cannot steer left, full gas at half pedal | profile and bridge included |
+| City Car Driving 2.0 | no T100 profile, cannot steer left, only half gas and brake | profile and bridge included |
 | Force feedback | constant force only, weak forces get lost | constant, vibration, spring, friction compensated |
 
 ## Quick start
@@ -55,9 +55,10 @@ have to enroll the DKMS key.
 
 ## City Car Driving 2.0
 
-This game ignores the negative half of every axis that Proton reports. Without help it cannot steer
-left and has full gas at half the pedal. `t100 bridge` fixes that: it creates a virtual wheel the game
-understands, copies your input to it and passes the force feedback back. It only runs while the game runs.
+Proton reports every axis as -32768 to 32767, and this game drops all negative values. Without help it
+cannot steer left and never gets more than half gas or brake. `t100 bridge` fixes that: it creates a virtual
+wheel whose axes start at 0, copies your input to it and passes the force feedback back. It only runs while
+the game runs.
 
 1. In Steam, right-click the game → **Properties → Launch options** and enter the line that
    `./bin/t100 ccd install` prints. It looks like this:
@@ -125,8 +126,14 @@ echo "options hid-tmff t100_max_force=60" | sudo tee /etc/modprobe.d/thrustmaste
 - `CCD1_DIR`, `CCD2_DIR`: game folders outside Steam.
 - `WINE_BIN`, `WINEPREFIX`: for `./bin/t100 launch 1 --wine`. The bridge is used automatically for 2.0.
 
-Plain Wine uses the same driver and profiles but has had less testing than Proton. Choose Wine's default
-SDL joystick support. Steam as a Flatpak cannot start the bridge, use the normal Steam package.
+Plain Wine uses the same driver and profiles, but only Proton 11 has been tested. For 2.0, plain Wine also has
+to pass the virtual wheel through. Run this once, with the `WINEPREFIX` of the game:
+
+```bash
+wine reg add 'HKLM\System\CurrentControlSet\Services\winebus\Devices\044F/0100' /v Hidraw /t REG_DWORD /d 1
+```
+
+Steam as a Flatpak cannot start the bridge, use the normal Steam package.
 
 ## Troubleshooting
 
@@ -141,7 +148,7 @@ Start with `./bin/t100 doctor`. `./bin/t100 monitor` shows live values.
 | 2.0 has no T100 preset | A game update removed it: `./bin/t100 ccd install` |
 | Game picks another controller | Unplug it, or select the T100 in the game |
 | Game shows an Xbox controller instead | Steam → game → **Properties → Controller → Disable Steam Input** |
-| No permission for `/dev/uinput` | Install `steam-devices` (Debian, Fedora) or `game-devices-udev` (Arch), log in again |
+| 2.0 does not see the wheel, or `doctor` reports a problem with the bridge | `./install.sh`, then log out and back in |
 | No force feedback after a kernel update | `./install.sh --experimental-ffb` again |
 
 ## Uninstall
@@ -156,14 +163,17 @@ Also clear the launch option of 2.0 in Steam.
 ## For developers
 
 ```bash
-python3 -m unittest discover -s tests   # no wheel needed
+python3 -m unittest discover -s tests   # no wheel needed, the bridge tests need ./install.sh
 tests/vm/run.sh                         # tests the kernel module in a virtual machine (needs qemu)
 ./bin/t100 simulate --ffb extended      # a simulated wheel that prints what a game asks for
 ```
 
 - `kernel/`: replacement for the kernel's `hid-tmff`. Other devices behave as before. Running `make` there
   only works if the path has no spaces. `install.sh` is not affected.
-- `lib/t100/`: the `t100` command. `bridge.py` is the virtual wheel, `ccd.py` writes the profiles.
+- `lib/t100/`: the `t100` command. `bridge.py` connects the real and the virtual wheel, `uhid.py` creates the
+  virtual one, `pid.py` translates force feedback, `ccd.py` writes the profiles.
+- `udev/`: removes the dead zone and lets the logged-in user create the virtual wheel. This means that your
+  programs can create any virtual input device, as Steam's own rules for `/dev/uinput` already allow.
 - `docs/usb-protocol.md`: what the wheel sends and understands.
 
 The profiles are generated from the files on your own disk, so no game files are included here.

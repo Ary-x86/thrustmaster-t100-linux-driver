@@ -3,8 +3,9 @@ import glob
 import os
 import shutil
 
-from . import ccd, evdev, ff, steam
+from . import ccd, evdev, ff, steam, uhid
 
+RULES = "/etc/udev/rules.d/70-thrustmaster-t100.rules"
 GOOD, NOTE, BAD = "ok", "note", "PROBLEM"
 
 
@@ -84,9 +85,8 @@ def check_wheel():
 
 
 def check_bridge(name, settings):
-    if not os.access("/dev/uinput", os.W_OK):
-        yield BAD, name, ("no permission for /dev/uinput, which the bridge needs. Install Steam's udev "
-                          "rules (package steam-devices or game-devices-udev) and log in again")
+    if not os.access(uhid.PATH, os.W_OK) or not os.path.exists(RULES):
+        yield BAD, name, "the bridge is not allowed to create its virtual wheel. Run: ./install.sh"
     if any("t100" in option and "bridge" in option
            for option in steam.launch_options(steam.GAMES[2]["appid"], settings)):
         yield GOOD, name, "launch option for the bridge is set"

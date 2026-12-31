@@ -63,12 +63,8 @@ class Wheel:
         for event in events + ((evdev.EV_SYN, 0, 0),):
             os.write(self.fd, evdev.EVENT.pack(0, 0, *event))
 
-    def requests(self, timeout, upload=lambda effect: 0, erase=lambda effect_id: 0):
-        """Yield force feedback requests from the program using the wheel.
-
-        upload(effect) and erase(id) may pass the request on. They return 0 or a
-        negative error number for the program.
-        """
+    def requests(self, timeout):
+        """Yield force feedback requests from the program using the wheel."""
         if not select.select([self.fd], [], [], timeout)[0]:
             return
         for _, _, kind, code, value in evdev.EVENT.iter_unpack(os.read(self.fd, evdev.EVENT.size * 64)):
@@ -76,18 +72,15 @@ class Wheel:
                 request = array.array("B", struct.pack("Ii", value, 0).ljust(104, b"\0"))
                 fcntl.ioctl(self.fd, UI_BEGIN_FF_UPLOAD, request, True)
                 effect = request.tobytes()[8:8 + ff.SIZE]
-                request[4:8] = array.array("B", struct.pack("i", upload(effect)))
                 fcntl.ioctl(self.fd, UI_END_FF_UPLOAD, request, True)
                 yield {"event": "upload", **ff.decode(effect)}
             elif kind == EV_UINPUT and code == UI_FF_ERASE:
                 request = array.array("B", struct.pack("IiI", value, 0, 0))
                 fcntl.ioctl(self.fd, UI_BEGIN_FF_ERASE, request, True)
-                effect_id = struct.unpack("IiI", request.tobytes())[2]
-                request[4:8] = array.array("B", struct.pack("i", erase(effect_id)))
                 fcntl.ioctl(self.fd, UI_END_FF_ERASE, request, True)
-                yield {"event": "erase", "id": effect_id}
+                yield {"event": "erase", "id": struct.unpack("IiI", request.tobytes())[2]}
             elif kind == evdev.EV_FF and code in (ff.FF_GAIN, ff.FF_AUTOCENTER):
-                yield {"event": ff.NAMES[code], "code": code, "value": value}
+                yield {"event": ff.NAMES[code], "value": value}
             elif kind == evdev.EV_FF:
                 yield {"event": "play" if value else "stop", "id": code, "value": value}
 

@@ -1,9 +1,10 @@
-"""Makes the wheel usable in games that ignore the negative half of an axis.
+"""Makes the wheel usable in games that ignore negative axis values.
 
-Proton describes every axis as -32768 to 32767. City Car Driving 2.0 only looks at
-0 and up: it cannot steer left and has full gas at half the pedal. The bridge
-creates a second, virtual wheel that only ever uses the upper half of its axes,
-copies all input to it and hands the force feedback back to the real wheel.
+Proton describes every axis as -32768 to 32767. City Car Driving 2.0 drops everything
+below 0: it cannot steer left and gets half gas at most. The bridge creates a second,
+virtual wheel whose axes start at 0, copies all input to it and hands the force
+feedback back to the real wheel. It is a complete HID device, because Proton passes
+those on unchanged when asked to.
 """
 import errno
 import fcntl
@@ -13,37 +14,59 @@ import signal
 import subprocess
 import time
 
-from . import evdev, ff, virtual
+from . import evdev, ff, pid, uhid
 
 PRODUCT = 0x0100  # not used by any real Thrustmaster device
 NAME = b"Thrustmaster T100 (bridge)"
 EVIOCGRAB = evdev._iow(0x90, 4)
 SYN_DROPPED = 3
-IGNORE = "SDL_GAMECONTROLLER_IGNORE_DEVICES"
+REPEAT = 1  # seconds. A game that just started has to learn where the pedals are.
+IGNORE, HIDRAW = "SDL_GAMECONTROLLER_IGNORE_DEVICES", "PROTON_ENABLE_HIDRAW"
+AXES = (evdev.ABS_X, evdev.ABS_Y, evdev.ABS_RZ)
 HATS = (evdev.ABS_HAT0X, evdev.ABS_HAT0Y)
 
 
-def upper_half(info):
-    """Describe an axis so that its real range fills the upper half of the virtual one."""
+def scale(info, value):
+    """Translate an axis value into 0 to AXIS_MAX."""
     size = info["max"] - info["min"]
-    return -size, size, info["value"] - info["min"]
+    return min(max(value - info["min"], 0), size) * uhid.AXIS_MAX // size
+
+
+class RealWheel:
+    """Where the forces of the game end up."""
+
+    def __init__(self, dev):
+        self.dev = dev
+
+    def upload(self, effect):
+        fcntl.ioctl(self.dev.fd, ff.EVIOCSFF, effect, True)
+        return ff.effect_id(effect)
+
+    def erase(self, effect_id):
+        fcntl.ioctl(self.dev.fd, ff.EVIOCRMFF, effect_id)
+
+    def write(self, code, value):
+        os.write(self.dev.fd, evdev.EVENT.pack(0, 0, evdev.EV_FF, code, value))
 
 
 class Bridge:
-    def __init__(self, path):
+    def __init__(self, path, **options):
         self.real = evdev.Device(path, write=True)
         try:
-            self.axes = {code: info for code, info in self.real.axes().items() if code not in HATS}
-            axes = {code: upper_half(info) for code, info in self.axes.items()}
-            axes.update({hat: (-1, 1, 0) for hat in HATS})
-            self.keys = self.real.bits(evdev.EV_KEY)
-            self.effects = {}  # id on the virtual wheel -> id on the real one
-            self.virtual = virtual.Wheel(axes, sorted(self.keys), sorted(self.real.bits(evdev.EV_FF, 16)),
-                                         product=PRODUCT, name=NAME)
+            self.info = self.real.axes()
+            self.values = {code: info["value"] for code, info in self.info.items()}
+            self.pressed = self.real.pressed()
+            keys = self.real.bits(evdev.EV_KEY)
+            self.button_count = max(filter(None, map(evdev.button_number, keys)))
+            types = pid.supported_types(self.real.bits(evdev.EV_FF, 16))
+            self.virtual = uhid.Device(NAME, PRODUCT, uhid.descriptor(self.button_count, types), **options)
         except BaseException:
             self.real.close()
             raise
+        self.forces = pid.Forces(RealWheel(self.real), types,
+                                 lambda flags, index: self.virtual.send(bytes((pid.STATE, flags, index))))
         fcntl.ioctl(self.real.fd, EVIOCGRAB, 1)  # other programs would see every input twice
+        self.send()
 
     def __enter__(self):
         return self
@@ -52,102 +75,87 @@ class Bridge:
         self.real.close()  # this also stops the motor
         self.virtual.close()
 
-    def translate(self, event):
-        kind, code, value = event
-        if kind == evdev.EV_ABS and code in self.axes:
-            return kind, code, value - self.axes[code]["min"]
-        return event
+    def send(self):
+        self.virtual.send(uhid.input_report(
+            [scale(self.info[code], self.values[code]) for code in AXES],
+            [self.values.get(code, 0) for code in HATS],
+            set(filter(None, map(evdev.button_number, self.pressed))), self.button_count))
+        self.sent = time.monotonic()
 
-    def state(self):
-        """Everything as it is now, for when events were lost."""
-        pressed = self.real.pressed()
-        events = [(evdev.EV_KEY, key, int(key in pressed)) for key in sorted(self.keys)]
-        events += [(evdev.EV_ABS, code, info["value"]) for code, info in self.real.axes().items()]
-        return events
-
-    def upload(self, effect):
-        effect = bytearray(effect)
-        virtual_id = ff.effect_id(effect)
-        ff.set_effect_id(effect, self.effects.get(virtual_id, -1))
-        try:
-            fcntl.ioctl(self.real.fd, ff.EVIOCSFF, effect, True)
-        except OSError as error:
-            return -error.errno
-        self.effects[virtual_id] = ff.effect_id(effect)
-        return 0
-
-    def erase(self, virtual_id):
-        real_id = self.effects.pop(virtual_id, None)
-        if real_id is None:
-            return 0
-        try:
-            fcntl.ioctl(self.real.fd, ff.EVIOCRMFF, real_id)
-        except OSError as error:
-            return -error.errno
-        return 0
-
-    def forward_force(self, request):
-        if request["event"] in ("play", "stop"):
-            code = self.effects.get(request["id"])
-        else:
-            code = request.get("code")  # gain, or None for uploads that are already done
-        if code is not None:
-            os.write(self.real.fd, evdev.EVENT.pack(0, 0, evdev.EV_FF, code, request["value"]))
+    def take(self, events):
+        """Update the state from the real wheel and pass on every complete change."""
+        for kind, code, value in events:
+            if kind == evdev.EV_ABS:
+                self.values[code] = value
+            elif kind == evdev.EV_KEY:
+                (self.pressed.add if value else self.pressed.discard)(code)
+            elif kind == evdev.EV_SYN and code == SYN_DROPPED:  # events were lost, read everything again
+                self.real.drain()
+                self.values = {code: info["value"] for code, info in self.real.axes().items()}
+                self.pressed = self.real.pressed()
+                self.send()
+                return
+            elif kind == evdev.EV_SYN:
+                self.send()
 
     def step(self, timeout):
         """Pass on whatever happens within the timeout."""
         ready = select.select([self.real.fd, self.virtual.fd], [], [], timeout)[0]
-        if self.virtual.fd in ready:
-            for request in self.virtual.requests(0, self.upload, self.erase):
-                self.forward_force(request)
         if self.real.fd in ready:
-            events = self.real.read()
-            if (evdev.EV_SYN, SYN_DROPPED, 0) in events:
-                self.real.drain()
-                events = self.state()
-            packet = []
-            for event in events:
-                if event[0] in (evdev.EV_KEY, evdev.EV_ABS):
-                    packet.append(self.translate(event))
-                elif event[0] == evdev.EV_SYN and packet:
-                    self.virtual.send(*packet)
-                    packet = []
-            if packet:
-                self.virtual.send(*packet)
+            self.take(self.real.read())
+        if self.virtual.fd in ready:
+            message = self.virtual.receive()
+            if message == "closed":
+                self.forces.reset()
+            elif message:
+                self.forces.report(message)
+        if time.monotonic() - self.sent > REPEAT:
+            self.send()
 
 
 def environment(environ):
-    """Hide the real wheel from the game, so that it only finds the virtual one."""
+    """Hide the real wheel from the game and let Proton pass the virtual one through."""
     result = dict(environ)
-    ignored = f"0x{evdev.VENDOR:04x}/0x{evdev.PRODUCT:04x}"
-    result[IGNORE] = ",".join(filter(None, (environ.get(IGNORE), ignored)))
+    for name, product in ((IGNORE, evdev.PRODUCT), (HIDRAW, PRODUCT)):
+        if name == IGNORE or environ.get(name) != "1":  # "1" means every device
+            ours = f"0x{evdev.VENDOR:04x}/0x{product:04x}"
+            result[name] = ",".join(filter(None, (environ.get(name), ours)))
     return result
+
+
+def attach(path=None):
+    """Bridge the given or the first wheel. Returns None if there is none."""
+    wheels = [path] if path else evdev.find_wheels()
+    try:
+        return Bridge(wheels[0]) if wheels else None
+    except OSError as error:
+        if error.errno in (errno.ENODEV, errno.ENOENT) and error.filename != uhid.PATH:
+            return None
+        raise
 
 
 def run(path, command=()):
     """Bridge the wheel while command runs, or until Ctrl+C without a command."""
-    def attach():
-        wheels = [path] if path else evdev.find_wheels()
-        try:
-            return Bridge(wheels[0]) if wheels else None
-        except OSError as error:
-            if error.errno in (errno.ENODEV, errno.ENOENT):
-                return None
+    environ, usable = environment(os.environ), True
+    try:
+        bridge = attach(path)  # the wheel has to exist before the game looks for it
+        print("Wheel bridged." if bridge else "No T100 found, waiting for it.", flush=True)
+    except OSError as error:
+        if not command:
             raise
-
-    bridge = attach()  # the wheel has to exist before the game looks for it
-    print("Wheel bridged." if bridge else "No T100 found, waiting for it.", flush=True)
-    process = subprocess.Popen(command, env=environment(os.environ)) if command else None
+        print(f"Starting without the bridge: {error}. Run ./bin/t100 doctor", flush=True)
+        bridge, environ, usable = None, None, False
+    process = subprocess.Popen(command, env=environ) if command else None
     if process:
         signal.signal(signal.SIGTERM, lambda *_: process.terminate())
     try:
         while process is None or process.poll() is None:
             if bridge is None:
                 time.sleep(1)
-                bridge = attach()
+                bridge = attach(path) if usable else None
                 continue
             try:
-                bridge.step(0.5)
+                bridge.step(0.2)
             except OSError as error:
                 if error.errno != errno.ENODEV:
                     raise

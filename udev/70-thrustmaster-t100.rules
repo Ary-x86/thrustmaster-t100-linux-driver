@@ -1,0 +1,5 @@
+# Lets the logged-in user run "t100 bridge", which City Car Driving 2.0 needs.
+# Create virtual HID devices:
+KERNEL=="uhid", SUBSYSTEM=="misc", OPTIONS+="static_node=uhid", TAG+="uaccess"
+# Use the virtual wheel of the bridge:
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="0003:044F:0100.*", TAG+="uaccess"
