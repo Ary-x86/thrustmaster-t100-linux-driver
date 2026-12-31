@@ -1,0 +1,9 @@
+# Thrustmaster T100 (identifies itself as "F430 Force Feedback", 044f:b65a)
+#
+# The kernel guesses a dead zone for joysticks: 63 of 512 steps on this wheel,
+# about 12% of the steering travel to each side. A wheel needs none, so set
+# fuzz and flat to 0. Fields are min:max:resolution:fuzz:flat, empty = keep.
+evdev:input:b0003v044FpB65A*
+ EVDEV_ABS_00=:::0:0
+ EVDEV_ABS_01=:::0:0
+ EVDEV_ABS_05=:::0:0
