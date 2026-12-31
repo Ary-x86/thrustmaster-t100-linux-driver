@@ -36,20 +36,21 @@ BUS_USB = 3
 
 
 class Wheel:
-    def __init__(self, driver="stock"):
+    """A virtual wheel. axes is {code: (min, max, value)}."""
+
+    def __init__(self, axes, buttons, effects, max_effects=16, product=evdev.PRODUCT, name=NAME):
         self.fd = os.open("/dev/uinput", os.O_RDWR | os.O_NONBLOCK)
-        effects = DRIVERS[driver]
         for kind in (evdev.EV_KEY, evdev.EV_ABS) + ((evdev.EV_FF,) if effects else ()):
             fcntl.ioctl(self.fd, UI_SET_EVBIT, kind)
-        for button in BUTTONS:
+        for button in buttons:
             fcntl.ioctl(self.fd, UI_SET_KEYBIT, button)
         for bit in effects:
             fcntl.ioctl(self.fd, UI_SET_FFBIT, bit)
-        for axis, (low, high, value) in AXES.items():
+        for axis, (low, high, value) in axes.items():
             fcntl.ioctl(self.fd, UI_SET_ABSBIT, axis)
             fcntl.ioctl(self.fd, UI_ABS_SETUP, struct.pack("H2x6i", axis, value, low, high, 0, 0, 0))
-        setup = struct.pack("4H80sI", BUS_USB, evdev.VENDOR, evdev.PRODUCT, 0x0110, NAME,
-                            16 if effects else 0)
+        setup = struct.pack("4H80sI", BUS_USB, evdev.VENDOR, product, 0x0110, name,
+                            max_effects if effects else 0)
         fcntl.ioctl(self.fd, UI_DEV_SETUP, setup)
         fcntl.ioctl(self.fd, UI_DEV_CREATE)
 
@@ -62,29 +63,37 @@ class Wheel:
         for event in events + ((evdev.EV_SYN, 0, 0),):
             os.write(self.fd, evdev.EVENT.pack(0, 0, *event))
 
-    def requests(self, timeout):
-        """Yield force feedback requests from the program using the wheel."""
+    def requests(self, timeout, upload=lambda effect: 0, erase=lambda effect_id: 0):
+        """Yield force feedback requests from the program using the wheel.
+
+        upload(effect) and erase(id) may pass the request on. They return 0 or a
+        negative error number for the program.
+        """
         if not select.select([self.fd], [], [], timeout)[0]:
             return
         for _, _, kind, code, value in evdev.EVENT.iter_unpack(os.read(self.fd, evdev.EVENT.size * 64)):
             if kind == EV_UINPUT and code == UI_FF_UPLOAD:
                 request = array.array("B", struct.pack("Ii", value, 0).ljust(104, b"\0"))
                 fcntl.ioctl(self.fd, UI_BEGIN_FF_UPLOAD, request, True)
-                yield {"event": "upload", **ff.decode(request.tobytes()[8:56])}
+                effect = request.tobytes()[8:8 + ff.SIZE]
+                request[4:8] = array.array("B", struct.pack("i", upload(effect)))
                 fcntl.ioctl(self.fd, UI_END_FF_UPLOAD, request, True)
+                yield {"event": "upload", **ff.decode(effect)}
             elif kind == EV_UINPUT and code == UI_FF_ERASE:
                 request = array.array("B", struct.pack("IiI", value, 0, 0))
                 fcntl.ioctl(self.fd, UI_BEGIN_FF_ERASE, request, True)
-                yield {"event": "erase", "id": struct.unpack("IiI", request.tobytes())[2]}
+                effect_id = struct.unpack("IiI", request.tobytes())[2]
+                request[4:8] = array.array("B", struct.pack("i", erase(effect_id)))
                 fcntl.ioctl(self.fd, UI_END_FF_ERASE, request, True)
+                yield {"event": "erase", "id": effect_id}
             elif kind == evdev.EV_FF and code in (ff.FF_GAIN, ff.FF_AUTOCENTER):
-                yield {"event": ff.NAMES[code], "value": value}
+                yield {"event": ff.NAMES[code], "code": code, "value": value}
             elif kind == evdev.EV_FF:
-                yield {"event": "play" if value else "stop", "id": code}
+                yield {"event": "play" if value else "stop", "id": code, "value": value}
 
 
 def run(driver, log):
-    wheel = Wheel(driver)
+    wheel = Wheel(AXES, BUTTONS, DRIVERS[driver])
     start = time.monotonic()
     print(f"Simulated T100 ({driver} force feedback) is connected. Ctrl+C removes it.", flush=True)
     try:

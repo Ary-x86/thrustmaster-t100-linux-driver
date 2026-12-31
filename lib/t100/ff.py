@@ -44,6 +44,14 @@ def spring(strength, length=0):
     return _effect(FF_SPRING, 0, length, struct.pack("HHhhHh", 0xFFFF, 0xFFFF, coeff, coeff, 0, 0))
 
 
+def effect_id(raw):
+    return HEAD.unpack_from(raw)[1]
+
+
+def set_effect_id(raw, value):
+    struct.pack_into("h", raw, 2, value)
+
+
 def decode(raw):
     """Describe a raw ff_effect in a readable way."""
     kind, effect_id, direction, _, _, length, delay = HEAD.unpack_from(raw)
@@ -81,16 +89,16 @@ class Player:
 
     def play(self, effect):
         fcntl.ioctl(self.dev.fd, EVIOCSFF, effect, True)
-        effect_id = HEAD.unpack_from(effect)[1]
-        self.ids.append(effect_id)
-        self._write(effect_id, 1)
-        return effect_id
+        new_id = effect_id(effect)
+        self.ids.append(new_id)
+        self._write(new_id, 1)
+        return new_id
 
-    def stop(self, effect_id):
-        self._write(effect_id, 0)
-        fcntl.ioctl(self.dev.fd, EVIOCRMFF, effect_id)
-        self.ids.remove(effect_id)
+    def stop(self, playing):
+        self._write(playing, 0)
+        fcntl.ioctl(self.dev.fd, EVIOCRMFF, playing)
+        self.ids.remove(playing)
 
     def stop_all(self):
-        for effect_id in list(self.ids):
-            self.stop(effect_id)
+        for playing in list(self.ids):
+            self.stop(playing)

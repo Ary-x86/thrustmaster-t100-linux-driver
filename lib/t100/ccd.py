@@ -9,7 +9,7 @@ import json
 import os
 import xml.etree.ElementTree as ET
 
-from . import config, evdev, steam
+from . import bridge, config, evdev, steam
 
 DEVICE = "Thrustmaster F430 Force Feedback"  # the name Linux and Wine report
 PROFILE = "Thrustmaster T100"
@@ -137,9 +137,11 @@ def ccd2_alias(mapping):
             wine_axis_index(mapping, "Brake"): "Brake"}
 
     root = ET.Element("InputDeviceAlias")
-    device = _property(_property(root, "Array", "Devices"), "Struct")
-    _property(device, "Int", "DeviceVendorID", evdev.VENDOR)
-    _property(device, "Int", "DeviceProductID", evdev.PRODUCT)
+    devices = _property(root, "Array", "Devices")
+    for product in (evdev.PRODUCT, bridge.PRODUCT):
+        device = _property(devices, "Struct")
+        _property(device, "Int", "DeviceVendorID", evdev.VENDOR)
+        _property(device, "Int", "DeviceProductID", product)
     _property(root, "Str", "DeviceName", PROFILE)
     _property(root, "Str", "DeviceType", "Wheel")
     aliases = _property(root, "Map", "Aliases")

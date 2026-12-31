@@ -149,6 +149,7 @@ class Games(unittest.TestCase):
         text = alias.decode()
         self.assertIn('Name="DeviceVendorID" Value="1103"', text)
         self.assertIn('Name="DeviceProductID" Value="46682"', text)
+        self.assertIn('Name="DeviceProductID" Value="256"', text)  # the bridge
         root = ET.fromstring(alias)
         groups = {g.get("Key"): {int(e.get("Key")): e.find(".//StrProperty").get("Value")
                                  for e in g.find("StructProperty/MapProperty")}

@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 
-from . import __version__, capture, ccd, config, doctor, evdev, ffbtest, probe, steam, virtual
+from . import __version__, bridge, capture, ccd, config, doctor, evdev, ffbtest, probe, steam, virtual
 
 CAPTURE = os.path.join(config.REPO, "captures", "wheel.json")
 
@@ -80,6 +80,10 @@ def main(argv=None):
 
     commands.add_parser("ffb-probe", help="find out which messages move the motor (root, moves the wheel)")
 
+    relay = commands.add_parser("bridge", help="run City Car Driving 2.0 with working steering and pedals")
+    relay.add_argument("run", nargs=argparse.REMAINDER, metavar="-- command",
+                       help="the game to start, in Steam's launch options: %%command%%")
+
     simulate = commands.add_parser("simulate", help="connect a simulated wheel and show force feedback requests")
     simulate.add_argument("--ffb", choices=virtual.DRIVERS, default="stock")
     simulate.add_argument("--log", help="also append requests to this file")
@@ -97,6 +101,8 @@ def main(argv=None):
             return ffbtest.run(wheel_path(args), args.strength)
         if args.command == "ffb-probe":
             return probe.run(wheel_path(args), os.path.join(config.REPO, "captures", "ffb-probe.json"))
+        if args.command == "bridge":
+            return bridge.run(args.device, args.run[1:] if args.run[:1] == ["--"] else args.run)
         if args.command == "simulate":
             return virtual.run(args.ffb, args.log)
         if args.command == "monitor":
