@@ -4,6 +4,16 @@ import time
 from . import evdev, ff
 
 MAX_STRENGTH = 60
+LIMIT_FILE = "/sys/module/hid_tmff/parameters/t100_max_force"
+
+
+def driver_limit():
+    """The driver scales every force down to this percentage (100 for the stock driver)."""
+    try:
+        with open(LIMIT_FILE) as f:
+            return max(1, min(int(f.read()), 100))
+    except (OSError, ValueError):
+        return 100
 
 
 def _position(dev):
@@ -31,8 +41,10 @@ def run(path, strength):
     if not 1 <= strength <= MAX_STRENGTH:
         print(f"Choose a strength from 1 to {MAX_STRENGTH} percent.")
         return 2
-    level = strength / 100
-    print(f"""This test makes the motor turn the wheel at {strength}% strength.
+    limit = driver_limit()
+    strength = min(strength, limit)
+    level = strength / limit  # the driver multiplies by its limit again
+    print(f"""This test makes the motor turn the wheel at {strength}% of its full strength.
 
   - The wheel must be fastened to a desk.
   - Mains power must be connected.

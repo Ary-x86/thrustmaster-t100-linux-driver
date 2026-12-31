@@ -96,11 +96,12 @@ class EffectLayout(unittest.TestCase):
 
 
 class GuidedTest(unittest.TestCase):
-    def run_test(self, answers, moves=(0,), supported=(ff.FF_CONSTANT,), strength=20, sleep=None):
+    def run_test(self, answers, moves=(0,), supported=(ff.FF_CONSTANT,), strength=20, sleep=None, limit=100):
         FakePlayer.log = []
         device = FakeDevice(set(supported), moves)
         with mock.patch.object(evdev, "Device", lambda *a, **k: device), \
                 mock.patch.object(ff, "Player", FakePlayer), \
+                mock.patch.object(ffbtest, "driver_limit", lambda: limit), \
                 mock.patch("time.sleep", sleep or (lambda _: None)), \
                 mock.patch("builtins.input", mock.Mock(side_effect=answers)), \
                 redirect_stdout(io.StringIO()) as out:
@@ -114,6 +115,11 @@ class GuidedTest(unittest.TestCase):
     def test_strength_is_limited(self):
         self.assertEqual(self.run_test([], strength=61)[2], [])
         self.assertEqual(self.run_test([], strength=0)[2], [])
+
+    def test_driver_limit_is_not_applied_twice(self):
+        for strength, limit, share in ((30, 60, 0.5), (60, 60, 1), (60, 40, 1)):
+            log = self.run_test(["ready"], strength=strength, limit=limit)[2]
+            self.assertAlmostEqual(log[0]["level"] / 0x7FFF, share, places=3)
 
     def test_directions(self):
         self.assertIn("direction is right", self.run_test(["ready"], (0, -40, -40, 0))[1])
