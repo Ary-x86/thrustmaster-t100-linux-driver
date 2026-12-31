@@ -69,6 +69,8 @@ the game runs.
 2. Start the game, then **Settings → Controls → Device: Steering wheel → Preset: Thrustmaster T100 →
    Apply**. Force feedback is already on.
 3. Press each pedal once.
+4. To drive off with an automatic: hold the brake, hold **Square** for two seconds until the engine runs, press
+   the right paddle until the display shows **D1**, release the parking brake with **Cross**.
 
 The game needs a lot of memory. With 16 GB, close other programs first.
 
@@ -89,7 +91,8 @@ Do not use the bridge for City Car Driving 1, it does not have this problem.
 | D-pad | look left, right, back, change camera |
 
 An automatic car is easiest. With a manual one, hold L3 while you change gear. City Car Driving 2.0
-uses the game's own T150 layout, with L3 as clutch. Everything can be changed in the games' settings.
+has the same paddles, L3, Square, Cross, Circle, Triangle, L2 and R2. Start and Select confirm and go back in
+its menus. Everything can be changed in the games' settings.
 
 If your wheel sends other button numbers, run `./bin/t100 capture` and then `./bin/t100 ccd install`.
 
