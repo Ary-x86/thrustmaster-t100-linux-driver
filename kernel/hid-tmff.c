@@ -39,10 +39,6 @@ static bool t100_hw_spring = true;
 module_param(t100_hw_spring, bool, 0444);
 MODULE_PARM_DESC(t100_hw_spring, "Offer the T100's built-in spring effect (default: Y)");
 
-static bool t100_unsigned_steering = true;
-module_param(t100_unsigned_steering, bool, 0444);
-MODULE_PARM_DESC(t100_unsigned_steering, "Report steering as 0 to 1023 instead of -512 to 511 (default: Y)");
-
 static unsigned int t100_max_force = 80;
 module_param(t100_max_force, uint, 0644);
 MODULE_PARM_DESC(t100_max_force, "Force sent when a game asks for full force, in percent (default: 80)");
@@ -745,53 +741,6 @@ fail:
 	return error;
 }
 
-/*
- * The wheel reports steering as a signed number. Some Windows games run through
- * Wine or Proton (City Car Driving 2.0) ignore the negative half of an axis, so
- * they cannot steer left. Every other racing wheel counts from 0, do the same.
- */
-#define T100_INPUT_REPORT	1
-#define T100_STEERING_RANGE	92	/* Offset in the report descriptor */
-#define T100_STEERING_MAX	1023
-
-static const u8 *tm_report_fixup(struct hid_device *hid, u8 *rdesc, unsigned int *size)
-{
-	static const u8 old_range[] = {
-		0x16, 0x00, 0xfe,	/* Logical Minimum (-512) */
-		0x26, 0xff, 0x01,	/* Logical Maximum (511) */
-	};
-	static const u8 new_range[] = {
-		0x16, 0x00, 0x00,	/* Logical Minimum (0) */
-		0x26, 0xff, 0x03,	/* Logical Maximum (1023) */
-	};
-
-	if (hid->product == THRUSTMASTER_DEVICE_ID_T100 && t100_unsigned_steering &&
-	    *size >= T100_STEERING_RANGE + sizeof(old_range) &&
-	    !memcmp(rdesc + T100_STEERING_RANGE, old_range, sizeof(old_range)))
-		memcpy(rdesc + T100_STEERING_RANGE, new_range, sizeof(new_range));
-	return rdesc;
-}
-
-static int tm_raw_event(struct hid_device *hid, struct hid_report *report,
-			u8 *data, int size)
-{
-	int i;
-
-	if (hid->product != THRUSTMASTER_DEVICE_ID_T100 ||
-	    report->type != HID_INPUT_REPORT || report->id != T100_INPUT_REPORT || size < 7)
-		return 0;
-
-	for (i = 0; i < report->maxfield; i++) {
-		struct hid_field *field = report->field[i];
-
-		/* Only if the descriptor was changed above */
-		if (field->maxusage && field->usage[0].hid == HID_GD_X &&
-		    field->logical_maximum == T100_STEERING_MAX)
-			data[4] ^= 0x80;	/* Top bit of the 10 bit steering value */
-	}
-	return 0;
-}
-
 static const struct hid_device_id tm_devices[] = {
 	{ HID_USB_DEVICE(USB_VENDOR_ID_THRUSTMASTER, 0xb300),
 		.driver_data = (unsigned long)ff_rumble },
@@ -820,8 +769,6 @@ MODULE_DEVICE_TABLE(hid, tm_devices);
 static struct hid_driver tm_driver = {
 	.name = "thrustmaster",
 	.id_table = tm_devices,
-	.report_fixup = tm_report_fixup,
-	.raw_event = tm_raw_event,
 	.input_configured = tm_input_configured,
 	.remove = tm_remove,
 };

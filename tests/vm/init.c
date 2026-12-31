@@ -423,15 +423,7 @@ static void test_main(void)
 	ioctl(fd, EVIOCGABS(ABS_Y), &abs);
 	i = abs.value;
 	ioctl(fd, EVIOCGABS(ABS_RZ), &abs);
-	check(value == 212 && i == 200 && abs.value == 50, "axes: X=%d Y=%d RZ=%d", value, i, abs.value);
-	for (i = -512; i <= 511; i += 341) {
-		send_input(i, 255, 255, 0x10001);
-		send_input(i, 255, 255, 0x10001);
-		msleep(60);
-		ioctl(fd, EVIOCGABS(ABS_X), &abs);
-		check(abs.value == i + 512 && abs.minimum == 0 && abs.maximum == 1023,
-		      "steering %d is reported as %d of %d to %d", i, abs.value, abs.minimum, abs.maximum);
-	}
+	check(value == -300 && i == 200 && abs.value == 50, "axes: X=%d Y=%d RZ=%d", value, i, abs.value);
 	ioctl(fd, EVIOCGKEY(sizeof(keys)), keys);
 	check(keys[BTN_JOYSTICK / 8] >> (BTN_JOYSTICK % 8) & 1 &&
 	      keys[BTN_TRIGGER_HAPPY1 / 8] >> (BTN_TRIGGER_HAPPY1 % 8) & 1, "buttons 1 and 17");
@@ -704,8 +696,6 @@ static void test_stock(void)
 	int n = sizeof(levels) / sizeof(*levels), i, first, same = 1, close_enough = 1;
 	int stock[8], off[8], extended[8];
 	struct sent original, ours;
-	struct input_absinfo x;
-	int fd;
 
 	check(!load_module("stock-hid-tmff", ""), "load the kernel's own module");
 	plug();
@@ -716,15 +706,8 @@ static void test_stock(void)
 	syscall(SYS_delete_module, "hid_tmff", O_NONBLOCK);
 	msleep(300);
 
-	check(!load_module("hid-tmff", "t100_ff=N t100_unsigned_steering=N"), "load our module with t100_ff=N");
+	check(!load_module("hid-tmff", "t100_ff=N"), "load our module with t100_ff=N");
 	plug();
-	fd = open_wheel();
-	send_input(-300, 255, 255, 0);
-	send_input(-300, 255, 255, 0);
-	msleep(60);
-	ioctl(fd, EVIOCGABS(ABS_X), &x);
-	check(x.value == -300 && x.minimum == -512 && x.maximum == 511, "steering can stay signed (%d)", x.value);
-	close(fd);
 	play_levels(off, n, levels);
 	unplug();
 	syscall(SYS_delete_module, "hid_tmff", O_NONBLOCK);

@@ -10,7 +10,7 @@ import time
 from . import evdev, ff
 
 NAME = b"Thrustmaster F430 Force Feedback"
-AXES = {evdev.ABS_X: (0, 1023, 512), evdev.ABS_Y: (0, 255, 255), evdev.ABS_RZ: (0, 255, 255),
+AXES = {evdev.ABS_X: (-512, 511, 0), evdev.ABS_Y: (0, 255, 255), evdev.ABS_RZ: (0, 255, 255),
         evdev.ABS_HAT0X: (-1, 1, 0), evdev.ABS_HAT0Y: (-1, 1, 0)}
 BUTTONS = [evdev.BTN_JOYSTICK + i for i in range(16)] + [evdev.BTN_TRIGGER_HAPPY1]
 
@@ -45,10 +45,7 @@ class Wheel:
             fcntl.ioctl(self.fd, UI_SET_KEYBIT, button)
         for bit in effects:
             fcntl.ioctl(self.fd, UI_SET_FFBIT, bit)
-        axes = dict(AXES)
-        if driver in ("none", "stock"):  # only our driver makes the steering axis unsigned
-            axes[evdev.ABS_X] = (-512, 511, 0)
-        for axis, (low, high, value) in axes.items():
+        for axis, (low, high, value) in AXES.items():
             fcntl.ioctl(self.fd, UI_SET_ABSBIT, axis)
             fcntl.ioctl(self.fd, UI_ABS_SETUP, struct.pack("H2x6i", axis, value, low, high, 0, 0, 0))
         setup = struct.pack("4H80sI", BUS_USB, evdev.VENDOR, evdev.PRODUCT, 0x0110, NAME,
