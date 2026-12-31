@@ -8,8 +8,8 @@ import time
 from . import evdev
 
 BUTTONS = [
-    ("LeftPaddle", "LEFT paddle behind the wheel"),
-    ("RightPaddle", "RIGHT paddle behind the wheel"),
+    ("LeftPaddle", "LEFT paddle (marked DOWN)"),
+    ("RightPaddle", "RIGHT paddle (marked UP)"),
     ("Cross", "CROSS button (X)"),
     ("Circle", "CIRCLE button (O)"),
     ("Square", "SQUARE button"),
@@ -20,19 +20,17 @@ BUTTONS = [
     ("R3", "R3 button"),
     ("Select", "SE / SELECT button"),
     ("Start", "ST / START button"),
-    ("PS", "PS button"),
-    ("Force", "F (force) button"),
-]
+    ("PS", "PS button (PlayStation logo)"),
+]  # The F button only changes a setting inside the wheel, the PC never sees it.
 HATS = [("Up", "UP"), ("Right", "RIGHT"), ("Down", "DOWN"), ("Left", "LEFT")]
 ANALOG = (evdev.ABS_X, evdev.ABS_Y, evdev.ABS_Z, evdev.ABS_RZ)
 
 
 def _stdin_line():
-    """Return True if the user pressed Enter."""
+    """Return the line the user typed, or None if there is none yet."""
     if select.select([sys.stdin], [], [], 0)[0]:
-        sys.stdin.readline()
-        return True
-    return False
+        return sys.stdin.readline().strip().lower()
+    return None
 
 
 def analog_values(dev):
@@ -66,22 +64,46 @@ def _hold(dev, text):
     return analog_values(dev)
 
 
-def _wait_for_control(dev, text):
-    """Wait for a button or D-pad press. Enter skips."""
-    print(f"  {text:<34}", end="", flush=True)
+def _wait_for_control(dev, text, used):
+    """Return the pressed control, None if skipped, or "back"."""
+    print(f"  {text:<32}", end="", flush=True)
     dev.drain()
     while True:
-        if _stdin_line():
-            print("  skipped")
-            return None
+        line = _stdin_line()
+        if line is not None:
+            print("  going back" if line == "b" else "  skipped")
+            return "back" if line == "b" else None
         for ev_type, code, value in dev.read(0.05):
             if ev_type == evdev.EV_KEY and value == 1:
-                number = evdev.button_number(code)
-                print(f"  button {number}")
-                return {"button": number, "code": code}
-            if ev_type == evdev.EV_ABS and code in (evdev.ABS_HAT0X, evdev.ABS_HAT0Y) and value:
-                print(f"  D-pad {evdev.ABS_NAMES[code]} {value:+d}")
-                return {"hat": evdev.ABS_NAMES[code], "value": value}
+                control = {"button": evdev.button_number(code), "code": code}
+                label = f"button {control['button']}"
+            elif ev_type == evdev.EV_ABS and code in (evdev.ABS_HAT0X, evdev.ABS_HAT0Y) and value:
+                control = {"hat": evdev.ABS_NAMES[code], "value": value}
+                label = f"D-pad {control['hat']} {value:+d}"
+            else:
+                continue
+            if control in used:
+                print(f"\n    {label} was already recorded. Press the right one, Enter to skip,\n"
+                      f"    or b and Enter to redo the previous one. {'':<3}", end="", flush=True)
+                continue
+            print(f"  {label}")
+            return control
+
+
+def record_controls(dev, controls):
+    """Ask for every (key, text) in turn and return {key: control}."""
+    result = {}
+    position = 0
+    while position < len(controls):
+        key, text = controls[position]
+        result.pop(key, None)
+        control = _wait_for_control(dev, text, [c for c in result.values() if c])
+        if control == "back":
+            position = max(position - 1, 0)
+            continue
+        result[key] = control
+        position += 1
+    return result
 
 
 def run(path, output):
@@ -103,11 +125,15 @@ def run(path, output):
         print(f"\n  Steering {left['X']} to {right['X']}, pedals: {mode}")
         if mode == "combined":
             print("  Both pedals share one axis. Press and release both pedals together with the\n"
-                  "  F button until the pedal light is RED, then run this again.")
+                  "  F button until the light on the wheel is RED, then run this again.")
 
-        print("\nNow press each control once. Press Enter to skip one your wheel does not have.\n")
-        result["buttons"] = {key: _wait_for_control(dev, text) for key, text in BUTTONS}
-        result["dpad"] = {key: _wait_for_control(dev, f"D-pad {text}") for key, text in HATS}
+        print("\nNow press each control on the wheel once.\n"
+              "  Enter        skip a control your wheel does not have\n"
+              "  b and Enter  go back and redo the previous one\n")
+        dpad = [(key, f"D-pad {text}") for key, text in HATS]
+        controls = record_controls(dev, BUTTONS + dpad)
+        result["buttons"] = {key: controls[key] for key, _ in BUTTONS}
+        result["dpad"] = {key: controls[key] for key, _ in dpad}
 
     os.makedirs(os.path.dirname(output) or ".", exist_ok=True)
     with open(output, "w") as f:

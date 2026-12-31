@@ -59,7 +59,7 @@ def load_mapping(capture=None):
         recorded = json.load(f)
     if recorded.get("pedal_mode") != "separate":
         raise ProfileError(f"{capture} was not recorded with separate pedals. "
-                           "Set the pedal light to red and run: t100 capture")
+                           "Set the light on the wheel to red and run: t100 capture")
     mapping["axes"].update(Gas=recorded["gas"]["axis"], Brake=recorded["brake"]["axis"])
     mapping["buttons"] = {name: button["button"] for name, button in recorded["buttons"].items()
                           if button and "button" in button}

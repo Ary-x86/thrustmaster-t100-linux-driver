@@ -36,6 +36,7 @@ def run(path, strength):
 
   - The wheel must be fastened to a desk.
   - Mains power must be connected.
+  - The light on the wheel must not blink. If it does, press F once.
   - Turn the wheel to the middle, then keep hands, sleeves and cables away.
   - Ctrl+C stops the motor at any moment.
 """)

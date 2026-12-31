@@ -36,7 +36,7 @@ def pedal_note(axes):
     if any(112 <= value <= 144 for value in pedals):
         return NOTE, ("a pedal axis rests in the middle. Press each pedal once and run this again. If it "
                       "stays, the pedals are combined: press and release both pedals together with the F "
-                      "button until the pedal light is red")
+                      "button until the light on the wheel is red")
     return GOOD, "separate"
 
 
