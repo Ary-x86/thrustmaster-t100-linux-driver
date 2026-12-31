@@ -1,0 +1,6 @@
+{
+  "axis_order": ["X", "Y", "RZ"],
+  "axes": {"Steering": "X", "Brake": "Y", "Gas": "RZ"},
+  "button_count": 17,
+  "buttons": {}
+}
