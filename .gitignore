@@ -1,6 +1,7 @@
 # Local settings and private notes
 .env
 initial_prompt.txt
+needed_info.md
 captures/
 
 # Build output
