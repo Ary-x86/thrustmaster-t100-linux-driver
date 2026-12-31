@@ -140,6 +140,7 @@ Start with `./bin/t100 doctor`. `./bin/t100 monitor` shows live values.
 | 2.0 cannot steer left | The launch option is missing |
 | 2.0 has no T100 preset | A game update removed it: `./bin/t100 ccd install` |
 | Game picks another controller | Unplug it, or select the T100 in the game |
+| Game shows an Xbox controller instead | Steam → game → **Properties → Controller → Disable Steam Input** |
 | No permission for `/dev/uinput` | Install `steam-devices` (Debian, Fedora) or `game-devices-udev` (Arch), log in again |
 | No force feedback after a kernel update | `./install.sh --experimental-ffb` again |
 
@@ -160,7 +161,8 @@ tests/vm/run.sh                         # tests the kernel module in a virtual m
 ./bin/t100 simulate --ffb extended      # a simulated wheel that prints what a game asks for
 ```
 
-- `kernel/`: replacement for the kernel's `hid-tmff`. Other devices behave as before.
+- `kernel/`: replacement for the kernel's `hid-tmff`. Other devices behave as before. Running `make` there
+  only works if the path has no spaces. `install.sh` is not affected.
 - `lib/t100/`: the `t100` command. `bridge.py` is the virtual wheel, `ccd.py` writes the profiles.
 - `docs/usb-protocol.md`: what the wheel sends and understands.
 

@@ -54,6 +54,8 @@ def check_wheel():
     elif extended:
         limit = _read("/sys/module/hid_tmff/parameters/t100_max_force")
         yield GOOD, "driver", f"hid-tmff with experimental T100 force feedback, limit {limit}%"
+        if not os.path.exists("/sys/module/hid_tmff/parameters/t100_min_force"):
+            yield NOTE, "driver", "this is an older version. Run: ./install.sh --experimental-ffb"
     else:
         yield GOOD, "driver", "hid-tmff from your kernel (constant force only)"
 
