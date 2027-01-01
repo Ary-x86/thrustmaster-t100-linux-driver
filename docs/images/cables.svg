@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 390" width="860" height="390" role="img" aria-label="Connect the pedals to the wheel, then the power cable to the wall socket, then USB to the PC" font-family="system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<title>Connect the pedals to the wheel, then the power cable to the wall socket, then USB to the PC</title>
+<rect width="860" height="390" rx="12" fill="#f5f7fa"/>
+<rect x="40" y="150" width="150" height="110" rx="10" fill="#fff" stroke="#1f2933" stroke-width="2.5"/>
+<rect x="70" y="175" width="34" height="62" rx="6" fill="#52606d"/><rect x="125" y="175" width="34" height="62" rx="6" fill="#52606d"/><text x="115" y="290" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="600">Pedals</text>
+<circle cx="430" cy="195" r="78" fill="none" stroke="#1f2933" stroke-width="13.3"/>
+<line x1="430" y1="195" x2="357.5" y2="195.0" stroke="#1f2933" stroke-width="15.6"/>
+<line x1="430" y1="195" x2="502.5" y2="195.0" stroke="#1f2933" stroke-width="15.6"/>
+<line x1="430" y1="195" x2="430.0" y2="267.5" stroke="#1f2933" stroke-width="15.6"/>
+<circle cx="430" cy="195" r="29.6" fill="#52606d"/>
+<text x="430" y="315" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="600">T100 wheel</text>
+<rect x="690" y="60" width="130" height="80" rx="10" fill="#fff" stroke="#1f2933" stroke-width="2.5"/>
+<circle cx="738" cy="100" r="7" fill="#1f2933"/><circle cx="772" cy="100" r="7" fill="#1f2933"/><text x="755" y="165" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="600">Wall socket</text>
+<rect x="690" y="225" width="130" height="84" rx="10" fill="#fff" stroke="#1f2933" stroke-width="2.5"/>
+<rect x="704" y="239" width="102" height="56" rx="4" fill="#52606d"/><text x="755" y="336" font-size="18" fill="#1f2933" text-anchor="middle" font-weight="600">PC</text>
+<path d="M190 205 C 250 205, 280 205, 340 205" fill="none" stroke="#2b6cb0" stroke-width="5" stroke-linecap="round"/>
+<path d="M505 165 C 590 150, 600 100, 690 100" fill="none" stroke="#2b6cb0" stroke-width="5" stroke-linecap="round"/>
+<path d="M505 225 C 590 240, 600 267, 690 267" fill="none" stroke="#2b6cb0" stroke-width="5" stroke-linecap="round"/>
+<circle cx="265" cy="205" r="17" fill="#2b6cb0"/><text x="265" y="211" font-size="18" fill="#fff" text-anchor="middle" font-weight="700">1</text>
+<circle cx="598" cy="126" r="17" fill="#2b6cb0"/><text x="598" y="132" font-size="18" fill="#fff" text-anchor="middle" font-weight="700">2</text>
+<circle cx="598" cy="244" r="17" fill="#2b6cb0"/><text x="598" y="250" font-size="18" fill="#fff" text-anchor="middle" font-weight="700">3</text>
+<text x="430" y="40" font-size="20" fill="#1f2933" text-anchor="middle" font-weight="700">Connect in this order, USB always last</text>
+<text x="430" y="368" font-size="15" fill="#52606d" text-anchor="middle" font-weight="400">Then hands and feet off: the wheel turns left and right and stops in the middle.</text>
+</svg>

@@ -82,7 +82,7 @@ def main(argv=None):
     test = commands.add_parser("ffb-test", help="guided force feedback test, moves the wheel")
     test.add_argument("--strength", type=int, default=20, help="percent, default 20, at most 60")
 
-    relay = commands.add_parser("bridge", help="run City Car Driving 2.0 with working steering and pedals")
+    relay = commands.add_parser("bridge", help="run a game that ignores half of every axis, such as City Car Driving 2.0")
     relay.add_argument("run", nargs=argparse.REMAINDER, metavar="-- command",
                        help="the game to start, in Steam's launch options: %%command%%")
 
