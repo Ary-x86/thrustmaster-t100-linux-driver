@@ -1,20 +1,14 @@
-# Local settings and private notes
+# Your own settings and recordings
 .env
-initial_prompt.txt
-needed_info.md
 captures/
 
 # Build output
 __pycache__/
-*.pyc
+build/
+kernel/.*
 kernel/*.ko
 kernel/*.mod
 kernel/*.mod.c
 kernel/*.o
-kernel/.*.cmd
-kernel/.*.d
 kernel/Module.symvers
 kernel/modules.order
-kernel/.tmp_versions/
-kernel/.module-common.o
-build/

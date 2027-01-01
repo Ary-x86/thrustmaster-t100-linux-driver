@@ -8,6 +8,7 @@ from . import evdev, ff
 MAX_STRENGTH = 60
 MIDDLE = 60  # steps. The whole range is 1023.
 TURNED = 100  # steps that count as clearly turned
+QUARTER = 200  # steps to ask for, a bit less than a real quarter turn
 TICK = 0.01
 PARAMETERS = "/sys/module/hid_tmff/parameters/"
 FADE_IN = 0.02  # the driver raises weaker levels gradually, see t100_shape()
@@ -76,20 +77,6 @@ def _pulse(dev, player, level, seconds=0.4):
     return positions
 
 
-def _release(dev, text):
-    """Ask for a turned wheel, return False if it was not turned."""
-    for _ in range(3):
-        input(text)
-        if abs(_position(dev)) >= TURNED:
-            return True
-        print("   That was not far enough.")
-    return False
-
-
-def _returned(positions):
-    return abs(positions[-1]) < abs(positions[0]) / 2
-
-
 def _place(position):
     if abs(position) < 5:
         return "in the middle"
@@ -103,31 +90,33 @@ def _side(moved):
 
 
 def _spring(dev, player, strength, result):
-    """Let go of a turned wheel, first without and then with the spring."""
-    print("4. Spring. Do this twice, the first time the motor stays off.")
-    if not _release(dev, "   Turn the wheel a quarter turn to the LEFT and hold it. Press Enter, then let go... "):
-        return "The spring was not tested."
-    result["motor off"] = off = _record(dev, 3)
-    print(f"   Motor off: from {_place(off[0])} to {_place(off[-1])}.")
-    if not _release(dev, "   Again a quarter turn to the LEFT and hold it. Press Enter, then let go... "):
-        return "The spring was not tested."
+    """Switch the spring on while the wheel is turned and nobody touches it."""
+    print("4. Spring. Turn the wheel a quarter turn to the LEFT.", flush=True)
+    for _ in range(round(30 / TICK)):
+        time.sleep(TICK)
+        if _position(dev) <= -QUARTER:
+            break
+    else:
+        return "The spring was not tested, the wheel was not turned far enough."
+    print("   Now let go, hands away.", flush=True)
+    result["motor off"] = off = _record(dev, 2.5)
+    if abs(off[-1]) < TURNED:
+        return "The spring was not tested. The wheel centers itself, press F once and try again."
     effect = player.play(ff.spring(strength))
     # Stop early if it pushes the wrong way
     result["spring"] = on = _record(dev, 4, lambda p: abs(p[-1]) > abs(p[0]) + TURNED)
     player.stop(effect)
-    print(f"   Spring on: from {_place(on[0])} to {_place(on[-1])}.")
+    print(f"   From {_place(on[0])} to {_place(on[-1])}.")
     if abs(on[-1]) > abs(on[0]) + TURNED:
         return "The spring pushes AWAY from the middle. Please report this."
-    if not _returned(on):
+    if abs(on[-1]) > abs(on[0]) / 2:
         return "The spring does not bring the wheel back to the middle."
-    if _returned(off):
-        return "The wheel also returns by itself, so the spring result says little."
     return "The spring works."
 
 
 def _direction(first, second):
     if abs(first) < 5 and abs(second) < 5:
-        return 1, "The motor did not move the wheel. Check mains power, or try a higher --strength."
+        return 1, "The motor did not move the wheel. Check its power cable, or try a higher --strength."
     if first < 0 < second:
         return 0, "Force feedback works and the direction is right."
     if second < 0 < first:
@@ -146,7 +135,7 @@ def run(path, strength, output=None):
     print(f"""This test makes the motor turn the wheel at {strength}% of its full strength.
 
   - The wheel must be fastened to a desk.
-  - Mains power must be connected.
+  - The wheel's power cable must be connected.
   - The light on the wheel must not blink. If it does, press F once.
   - Turn the wheel to the middle, then keep hands, sleeves and cables away.
   - Ctrl+C stops the motor at any moment.

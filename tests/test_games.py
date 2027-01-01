@@ -1,14 +1,18 @@
 """Tests for settings, game detection and profile files. Uses made-up game files."""
+import io
 import json
 import os
 import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+from argparse import Namespace
+from contextlib import redirect_stdout
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib"))
 
-from t100 import ccd, config, steam  # noqa: E402
+from t100 import ccd, cli, config, steam  # noqa: E402
 
 CCD1_PRESET = """<?xml version="1.0"?>
 <Preset name="Thrustmaster T150" scheme="Wheel" targetDevice="Thrustmaster T150 Racing Wheel">
@@ -127,6 +131,12 @@ class Games(unittest.TestCase):
         self.install_all()  # running it again is fine
         self.assertEqual({r for _, r in ccd.remove(self.record)}, {"removed"})
         self.assertEqual(self.snapshot(), before)
+
+    def test_install_prints_the_launch_option(self):
+        with mock.patch.object(ccd, "Record", lambda: self.record), \
+                mock.patch.object(cli, "CAPTURE", "/none"), redirect_stdout(io.StringIO()) as out:
+            cli.install_profiles(Namespace(), self.settings)
+        self.assertEqual(out.getvalue().count(steam.bridge_option()), 1)
 
     def test_changed_files_are_kept(self):
         self.install_all()

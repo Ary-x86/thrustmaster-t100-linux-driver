@@ -4,9 +4,10 @@ import os
 import subprocess
 import sys
 
-from . import __version__, bridge, capture, ccd, config, doctor, evdev, ffbtest, probe, steam, virtual
+from . import __version__, bridge, capture, ccd, config, doctor, evdev, ffbtest, steam, virtual
 
 CAPTURE = os.path.join(config.REPO, "captures", "wheel.json")
+FFB_RESULT = os.path.join(config.REPO, "captures", "ffb-test.json")
 
 
 def wheel_path(args):
@@ -36,11 +37,11 @@ def install_profiles(args, settings):
         found = True
         for path in ccd.install(folder, ccd.build(number, folder, mapping), record):
             print(f"{name}: wrote {path}")
-    if not found:
-        raise ccd.ProfileError("No game found. Set CCD1_DIR or CCD2_DIR in .env")
         if number == 2:
             print(f"{name}: needs this in Steam > Properties > Launch options, on one line:\n"
                   f"    {steam.bridge_option()}")
+    if not found:
+        raise ccd.ProfileError("No game found. Set CCD1_DIR or CCD2_DIR in .env")
     print("\nNow select the 'Thrustmaster T100' profile in the game's control settings.")
     return 0
 
@@ -81,8 +82,6 @@ def main(argv=None):
     test = commands.add_parser("ffb-test", help="guided force feedback test, moves the wheel")
     test.add_argument("--strength", type=int, default=20, help="percent, default 20, at most 60")
 
-    commands.add_parser("ffb-probe", help="find out which messages move the motor (root, moves the wheel)")
-
     relay = commands.add_parser("bridge", help="run City Car Driving 2.0 with working steering and pedals")
     relay.add_argument("run", nargs=argparse.REMAINDER, metavar="-- command",
                        help="the game to start, in Steam's launch options: %%command%%")
@@ -101,9 +100,7 @@ def main(argv=None):
         if args.command == "launch":
             return launch(args, settings)
         if args.command == "ffb-test":
-            return ffbtest.run(wheel_path(args), args.strength, os.path.join(config.REPO, "captures", "ffb-test.json"))
-        if args.command == "ffb-probe":
-            return probe.run(wheel_path(args), os.path.join(config.REPO, "captures", "ffb-probe.json"))
+            return ffbtest.run(wheel_path(args), args.strength, FFB_RESULT)
         if args.command == "bridge":
             return bridge.run(args.device, args.run[1:] if args.run[:1] == ["--"] else args.run)
         if args.command == "simulate":

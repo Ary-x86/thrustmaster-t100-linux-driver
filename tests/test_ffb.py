@@ -123,14 +123,16 @@ class GuidedTest(unittest.TestCase):
             self.assertIsNone(device.playing, "a question while the motor runs")
             if "to the middle" in question:
                 device.position = 0
-            elif "quarter turn" in question:
-                device.position = turned
             return start if "ready" in question else "no"
+
+        def turn(_):
+            if "quarter turn" in out.getvalue() and "let go" not in out.getvalue():
+                device.position = turned
 
         with mock.patch.object(evdev, "Device", lambda *a, **k: device), \
                 mock.patch.object(ff, "Player", FakePlayer), \
                 mock.patch.object(ffbtest, "driver_range", lambda: limits), \
-                mock.patch("time.sleep", sleep or (lambda _: None)), \
+                mock.patch("time.sleep", sleep or turn), \
                 mock.patch("builtins.input", answer), \
                 redirect_stdout(io.StringIO()) as out:
             code = ffbtest.run("fake", strength, output)
@@ -173,22 +175,22 @@ class GuidedTest(unittest.TestCase):
         for wheel, expected in (({"spring": 5}, "The spring works"),
                                 ({}, "does not bring the wheel back"),
                                 ({"spring": -5}, "AWAY from the middle"),
-                                ({"spring": 5, "own_spring": 5}, "also returns by itself"),
-                                ({"spring": 5, "turned": -20}, "was not tested")):
+                                ({"spring": 5, "own_spring": 5}, "centers itself"),
+                                ({"spring": 5, "turned": -20}, "not turned far enough")):
             self.assertIn(expected, self.run_test(self.ALL, **wheel)[1], wheel)
 
     def test_measurements_are_saved(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "new", "test.json")
-            self.run_test(self.ALL, push=2, own_spring=3, output=path)
+            self.run_test(self.ALL, push=2, spring=5, position=10, output=path)
             with open(path) as f:
                 saved = json.load(f)
         self.assertEqual(saved["light"], "no")
         self.assertLess(saved["push 1"][-1], 0)
-        self.assertEqual(saved["spring"][0], -294)
+        self.assertEqual(saved["spring"][0], -295)
 
     def test_every_effect_is_stopped_and_within_strength(self):
-        log = self.run_test(self.ALL, push=2, own_spring=3)[2]
+        log = self.run_test(self.ALL, push=2)[2]
         effects = [entry for entry in log if isinstance(entry, dict)]
         self.assertEqual([e["type"] for e in effects], ["constant", "constant", "periodic", "spring"])
         self.assertEqual(log.count("stop"), 4)
