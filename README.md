@@ -79,9 +79,9 @@ Blinking means that the wheel pulls itself to the middle. That disturbs the forc
 Press each pedal once, because until then they count as half pressed.
 
 ```bash
-./bin/t100 doctor                   # every line should say "ok"
-./bin/t100 monitor                  # turn the wheel and press things, the numbers should change
-./bin/t100 ffb-test --strength 40   # the wheel moves: first left, then right
+./bin/t100 doctor                   # should say "ok"
+./bin/t100 monitor                  # shows what you turn and press
+./bin/t100 ffb-test --strength 40   # moves left, then right
 ```
 
 `doctor` also looks for City Car Driving. Ignore those lines if you do not have it.
