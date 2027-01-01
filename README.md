@@ -27,7 +27,8 @@ You need Python 3.8 or newer. No Python packages are required.
 wall socket, then USB directly into the PC. The wheel turns by itself for a moment.
 
 **2. Check the light on the wheel.** It has to be **red** (separate pedals). If it is green, press both
-pedals and the **F** button together, then let go. Blinking only means that the wheel centers itself.
+pedals and the **F** button together, then let go. Blinking means that the wheel centers itself. Press **F**
+once to turn that off for games with force feedback. F does nothing before the installation.
 
 **3. Install:**
 
@@ -39,6 +40,8 @@ cd thrustmaster-t100-linux-driver
 ./bin/t100 ccd install            # add the T100 profile to both games
 ./bin/t100 doctor                 # check everything
 ```
+
+Then unplug USB and plug it in again. The wheel turns left and right and stops in the middle. Hands off until then.
 
 `--experimental-ffb` needs `dkms` and the headers of your kernel (Arch: `dkms linux-headers`,
 Debian/Ubuntu: `dkms linux-headers-generic`, Fedora: `dkms kernel-devel`). With Secure Boot you also
@@ -153,6 +156,7 @@ Start with `./bin/t100 doctor`. `./bin/t100 monitor` shows live values.
 | Problem | Try |
 |---|---|
 | Wheel not found | Connect power before USB, use another USB port, avoid hubs |
+| Wheel stops at one side after plugging in, keeps blinking, **F** does nothing | The wheel waits until a program reads from it. `./install.sh` adds a small service that always does, then replug USB |
 | Both pedals move one axis | Light is green: press both pedals and **F** together |
 | Pedals seem half pressed | Press each one once |
 | 2.0 cannot steer left | The launch option is missing |

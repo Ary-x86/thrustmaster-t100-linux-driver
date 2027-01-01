@@ -6,8 +6,9 @@ usage() {
 	cat <<'EOF'
 Usage: ./install.sh [--experimental-ffb] [--dry-run]
 
-  (no option)          fix the steering dead zone and allow the bridge that
-                       City Car Driving 2.0 needs (two small udev files)
+  (no option)          keep the wheel awake, fix the steering dead zone and allow
+                       the bridge that City Car Driving 2.0 needs (two small
+                       udev files and a systemd service)
   --experimental-ffb   also build and install the extended force feedback
                        module with DKMS. Needs dkms and kernel headers.
   --dry-run            only show what would be done
@@ -56,6 +57,10 @@ fi
 
 run install -Dm644 "$repo/udev/61-thrustmaster-t100.hwdb" /etc/udev/hwdb.d/61-thrustmaster-t100.hwdb
 run install -Dm644 "$repo/udev/70-thrustmaster-t100.rules" /etc/udev/rules.d/70-thrustmaster-t100.rules
+run install -Dm644 "$repo/systemd/thrustmaster-t100@.service" /etc/systemd/system/thrustmaster-t100@.service
+if [ -d /run/systemd/system ]; then
+	run systemctl daemon-reload
+fi
 run systemd-hwdb update
 run udevadm control --reload
 # Without the module there is no /dev/uhid to give access to.

@@ -3,3 +3,6 @@
 KERNEL=="uhid", SUBSYSTEM=="misc", OPTIONS+="static_node=uhid", TAG+="uaccess"
 # Use the virtual wheel of the bridge:
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="0003:044F:0100.*", TAG+="uaccess"
+
+# The real wheel only works while a program reads from it, see thrustmaster-t100@.service:
+ACTION!="remove", KERNEL=="event*", SUBSYSTEM=="input", ENV{ID_VENDOR_ID}=="044f", ENV{ID_MODEL_ID}=="b65a", TAG+="systemd", ENV{SYSTEMD_WANTS}+="thrustmaster-t100@$kernel.service"

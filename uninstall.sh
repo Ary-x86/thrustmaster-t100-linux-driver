@@ -9,6 +9,13 @@ fi
 
 rm -fv /etc/udev/hwdb.d/61-thrustmaster-t100.hwdb
 rm -fv /etc/udev/rules.d/70-thrustmaster-t100.rules
+if [ -d /run/systemd/system ]; then
+	systemctl stop 'thrustmaster-t100@*.service'
+fi
+rm -fv /etc/systemd/system/thrustmaster-t100@.service
+if [ -d /run/systemd/system ]; then
+	systemctl daemon-reload
+fi
 systemd-hwdb update
 udevadm control --reload
 

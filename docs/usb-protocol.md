@@ -20,6 +20,11 @@ Buttons 1 to 12: left paddle, right paddle, triangle, square, circle, cross, sel
 
 - The F button is handled inside the wheel and is never sent to the PC.
 - After connecting, the pedals report 128 until they are pressed once.
+- **The wheel waits for the PC to read.** After connecting it turns left and right to find its end stops. If nothing
+  reads the input reports, it stops there, usually at the right, keeps blinking and ignores F. It continues as
+  soon as a program opens it. Windows always reads, Linux only while a device is open, so
+  `systemd/thrustmaster-t100@.service` keeps it open.
+- The first reports after that can contain nonsense: steering at -512 and buttons that do not exist.
 - With combined pedals (green light) both pedals share one axis.
 
 ## Direct force, output report 0x40

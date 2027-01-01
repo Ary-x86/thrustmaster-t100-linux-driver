@@ -2,6 +2,7 @@
 import glob
 import os
 import shutil
+import subprocess
 
 from . import ccd, evdev, ff, steam, uhid
 
@@ -42,6 +43,18 @@ def pedal_note(axes):
     return GOOD, "separate"
 
 
+def check_awake(path):
+    """The wheel does not finish its start-up and ignores the F button while nothing reads from it."""
+    if not shutil.which("systemctl"):
+        return
+    unit = f"thrustmaster-t100@{os.path.basename(path)}.service"
+    if subprocess.run(["systemctl", "is-active", "--quiet", unit], check=False).returncode == 0:
+        yield GOOD, "start-up", "the wheel is kept awake"
+    else:
+        yield BAD, "start-up", ("nothing keeps the wheel awake. It may stop at one side with a blinking light and "
+                                "ignore the F button. Run ./install.sh, then replug USB")
+
+
 def check_wheel():
     if not usb_present():
         yield BAD, "wheel", ("not found on USB. Connect pedals, then power, then USB last, "
@@ -73,6 +86,7 @@ def check_wheel():
         yield BAD, "input", f"no permission for {wheels[0]}. Replug the wheel while logged in"
         return
     yield GOOD, "input", wheels[0]
+    yield from check_awake(wheels[0])
     flat = axes[evdev.ABS_X]["flat"]
     if flat:
         yield NOTE, "dead zone", f"{flat} of 512 steps. Run ./install.sh to remove it"

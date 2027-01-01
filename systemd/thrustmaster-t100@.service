@@ -1,0 +1,11 @@
+# The T100 stops halfway through its start-up, and ignores its F button, until a program
+# reads from it. Windows always does, Linux only while a program has the wheel open.
+# Started by 70-thrustmaster-t100.rules for as long as the wheel is connected.
+[Unit]
+Description=Keep the Thrustmaster T100 awake (%I)
+BindsTo=dev-input-%i.device
+After=dev-input-%i.device
+
+[Service]
+StandardInput=file:/dev/input/%i
+ExecStart=/usr/bin/sleep infinity
